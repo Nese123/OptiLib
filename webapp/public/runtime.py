@@ -71,7 +71,8 @@ class Runtime:
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             db.execute('INSERT OR REPLACE INTO meta VALUES (?,?)', ('epoch', epoch))
-            db.execute('UPDATE sessions SET retired=1')
+            # Sessions survive restarts so bookmarked results links stay valid;
+            # only computations owned by the previous process are stopped.
             db.execute("UPDATE jobs SET status='stopping',stop_at=? WHERE status IN ('reserved','running')", (time.time(),))
         return epoch
 
@@ -89,26 +90,163 @@ class Runtime:
             raise Rejected('Invalid artifact', 404)
         return path
 
-    def session(self, sid, epoch):
+    def ttl(self, row):
+        """Idle lifetime: sessions holding user data are kept for results links."""
+        try:
+            state = json.loads(row['state'] or '{}')
+        except (TypeError, ValueError):
+            state = {}
+        if (state.get('uploads') or state.get('dataset')) and not state.get('example'):
+            return self.policy.result_ttl
+        return self.policy.ttl
+
+    def _expired(self, db, row, now=None):
+        now = time.time() if now is None else now
+        if now - row['touched'] <= self.ttl(row):
+            return False
+        return db.execute(f"SELECT 1 FROM jobs WHERE sid=? AND status IN {ACTIVE}", (row['sid'],)).fetchone() is None
+
+    def _evict_idle_session(self, db):
+        """Free one session slot by retiring the least recently used idle session."""
+        row = db.execute(f"SELECT sid FROM sessions WHERE retired=0 AND touched<? AND sid NOT IN "
+                         f"(SELECT sid FROM jobs WHERE status IN {ACTIVE}) ORDER BY touched LIMIT 1",
+                         (time.time() - self.policy.ttl,)).fetchone()
+        if row is None:
+            return False
+        db.execute('UPDATE sessions SET retired=1 WHERE sid=?', (row['sid'],))
+        return True
+
+    def _create_session(self, db, epoch):
+        count = db.execute('SELECT count(*) FROM sessions WHERE retired=0').fetchone()[0]
+        if count >= self.policy.sessions and not self._evict_idle_session(db):
+            raise Rejected('The server has reached its session capacity. Try again later.')
+        sid = str(uuid.uuid4())
+        db.execute('INSERT INTO sessions(sid,epoch,touched) VALUES (?,?,?)', (sid, epoch, time.time()))
+        return sid
+
+    def session(self, sid, epoch, *, fresh=False):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            row = db.execute('SELECT * FROM sessions WHERE sid=? AND epoch=? AND retired=0', (sid, epoch)).fetchone()
-            if row and time.time() - row['touched'] > self.policy.ttl:
-                active = db.execute("SELECT 1 FROM jobs WHERE sid=? AND status IN ('reserved','running','stopping')", (sid,)).fetchone()
-                if not active:
-                    db.execute('UPDATE sessions SET retired=1 WHERE sid=?', (sid,))
-                    row = None
+            row = None if fresh else db.execute('SELECT * FROM sessions WHERE sid=? AND retired=0', (sid,)).fetchone()
+            if row and self._expired(db, row):
+                db.execute('UPDATE sessions SET retired=1 WHERE sid=?', (row['sid'],))
+                row = None
             if row is None:
-                count = db.execute('SELECT count(*) FROM sessions WHERE retired=0').fetchone()[0]
-                if count >= self.policy.sessions:
-                    raise Rejected('The server has reached its session capacity. Try again later.')
-                sid = str(uuid.uuid4())
-                db.execute('INSERT INTO sessions(sid,epoch,touched) VALUES (?,?,?)', (sid, epoch, time.time()))
+                sid = self._create_session(db, epoch)
                 row = db.execute('SELECT * FROM sessions WHERE sid=?', (sid,)).fetchone()
             db.execute('UPDATE sessions SET touched=? WHERE sid=?', (time.time(), sid))
             result = dict(row)
             result['state'] = json.loads(row['state'])
             return result
+
+    def lookup(self, sid):
+        """Return a live session without creating or touching one."""
+        try:
+            sid = identifier(sid)
+        except Rejected:
+            return None
+        with self.connect() as db:
+            row = db.execute('SELECT * FROM sessions WHERE sid=? AND retired=0', (sid,)).fetchone()
+            if row is None or self._expired(db, row):
+                return None
+            result = dict(row)
+            result['state'] = json.loads(row['state'])
+            return result
+
+    @property
+    def example_root(self):
+        return self.root / 'example'
+
+    def has_example(self):
+        return (self.example_root / 'bundle.json').is_file()
+
+    def export_example(self, sid, destination_root=None):
+        """Publish a finished session as the shared example bundle.
+
+        The bundle is staged next to its destination and swapped in with
+        renames, so concurrent clones see either the old or the new example.
+        """
+        destination_root = Path(destination_root or self.root)
+        state = self.state(sid)
+        if not state.get('solutions') or not state.get('selection'):
+            raise ValueError('The session has no optimization result to publish.')
+        with self.connect() as db:
+            rows = [dict(row) for row in db.execute(
+                "SELECT id,kind,progress,result,spec FROM jobs WHERE sid=? AND status='complete' ORDER BY created", (sid,))]
+        staging = destination_root / f'example-staging-{uuid.uuid4()}'
+        staging.mkdir(parents=True)
+        try:
+            jobs = []
+            for row in rows:
+                source = self.directory(sid, row['id'])
+                if source.is_dir():
+                    shutil.copytree(source, staging / row['id'], symlinks=False)
+                spec = json.loads(row['spec']) if row['spec'] else {}
+                jobs.append({'id': row['id'], 'kind': row['kind'],
+                             'progress': json.loads(row['progress']) if row['progress'] else {},
+                             'result': json.loads(row['result']) if row['result'] else None,
+                             'spec': {'payload': spec.get('payload', {}), 'snapshot': {}}})
+            state.pop('opt_reset_at', None)
+            state.pop('example', None)
+            bundle = {'created': time.time(), 'state': state, 'jobs': jobs}
+            (staging / 'bundle.json').write_text(json.dumps(bundle, allow_nan=False))
+            target = destination_root / 'example'
+            previous = destination_root / f'example-previous-{uuid.uuid4()}'
+            if target.exists():
+                target.rename(previous)
+            staging.rename(target)
+            if previous.exists():
+                shutil.rmtree(previous)
+        except BaseException:
+            if staging.exists():
+                shutil.rmtree(staging)
+            raise
+        return destination_root / 'example'
+
+    def clone_example(self, sid):
+        """Copy the prebuilt example result into an empty session.
+
+        Job identifiers are global keys, so every copy receives fresh job IDs and
+        its artifact references are rewritten to match the renamed directories.
+        """
+        source = self.example_root
+        try:
+            bundle = json.loads((source / 'bundle.json').read_text())
+        except (OSError, ValueError):
+            raise Rejected('The example result is not available on this server.', 404) from None
+        mapping = {identifier(job['id']): str(uuid.uuid4()) for job in bundle['jobs']}
+
+        def remap(value):
+            text = json.dumps(value, allow_nan=False)
+            for old, new in mapping.items():
+                text = text.replace(old, new)
+            return json.loads(text)
+
+        base = self.directory(sid)
+        base.mkdir(parents=True, exist_ok=True)
+        (base / '.optilib-session').touch()
+        for old, new in mapping.items():
+            if (source / old).is_dir():
+                shutil.copytree(source / old, base / new, symlinks=False)
+        state = remap(bundle['state'])
+        state['example'] = True
+        now = time.time()
+        count = len(bundle['jobs'])
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM sessions WHERE sid=? AND retired=0', (sid,)).fetchone() is None:
+                raise Rejected('Session expired', 409)
+            for position, job in enumerate(bundle['jobs']):
+                created = now - (count - position)
+                db.execute('INSERT INTO jobs(id,sid,ip,kind,revision,status,created,started,memory,reserved_bytes,spec,progress,result) '
+                           'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                           (mapping[identifier(job['id'])], sid, '', job['kind'], 0, 'complete', created, created, 0, 0,
+                            json.dumps(remap(job.get('spec') or {'payload': {}, 'snapshot': {}}), allow_nan=False),
+                            json.dumps(remap(job.get('progress') or {}), allow_nan=False),
+                            json.dumps(remap(job.get('result')), allow_nan=False)))
+            db.execute('UPDATE sessions SET state=?,revision=revision+1,touched=? WHERE sid=?',
+                       (json.dumps(state, allow_nan=False), now, sid))
+        return state
 
     def state(self, sid):
         with self.connect() as db:
@@ -203,6 +341,9 @@ class Runtime:
                 return False
             state = json.loads(row['state'])
             state.update(changes)
+            if 'uploads' in changes or 'dataset' in changes:
+                # New user data turns a copied example into the visitor's own session.
+                state.pop('example', None)
             db.execute('UPDATE sessions SET state=?, revision=revision+1,touched=? WHERE sid=?', (json.dumps(state, allow_nan=False), time.time(), row['sid']))
             db.execute("UPDATE jobs SET status='complete',result=?,reserved_bytes=0 WHERE id=?", (json.dumps(response, allow_nan=False), job))
             return True
@@ -221,11 +362,31 @@ class Runtime:
             if model_ok is not None:
                 db.execute("INSERT OR REPLACE INTO meta VALUES ('model_ok',?)", ('1' if model_ok else '0',))
 
+    def _storage_pressure(self, used, freed=0):
+        free = shutil.disk_usage(self.root).free + freed
+        return used > .8 * self.policy.total_bytes or free < 2 * self.policy.free_bytes
+
     def cleanup(self):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             db.execute('DELETE FROM starts WHERE created<?',(time.time()-3600,))
-            db.execute("UPDATE sessions SET retired=1 WHERE touched<? AND sid NOT IN (SELECT sid FROM jobs WHERE status IN ('reserved','running','stopping'))", (time.time()-self.policy.ttl,))
+            now = time.time()
+            for row in db.execute('SELECT * FROM sessions WHERE retired=0').fetchall():
+                if self._expired(db, row, now):
+                    db.execute('UPDATE sessions SET retired=1 WHERE sid=?', (row['sid'],))
+            # Retained results yield to new work: evict least recently used idle
+            # sessions while runtime storage is close to its limits.
+            used = self.usage()
+            freed = 0
+            if self._storage_pressure(used):
+                candidates = db.execute(f"SELECT sid FROM sessions WHERE retired=0 AND touched<? AND sid NOT IN "
+                                        f"(SELECT sid FROM jobs WHERE status IN {ACTIVE}) ORDER BY touched",
+                                        (now - self.policy.ttl,)).fetchall()
+                for row in candidates:
+                    if not self._storage_pressure(used - freed, freed):
+                        break
+                    freed += self.usage(row['sid'])
+                    db.execute('UPDATE sessions SET retired=1 WHERE sid=?', (row['sid'],))
             rows = db.execute("SELECT sid FROM sessions WHERE retired=1 AND sid NOT IN (SELECT sid FROM jobs WHERE status IN ('reserved','running','stopping'))").fetchall()
             for row in rows:
                 directory = self.directory(row['sid'])
@@ -238,7 +399,7 @@ class Runtime:
 
     def prune_artifacts(self):
         with self.connect() as db:
-            sessions = db.execute('SELECT sid,state FROM sessions WHERE retired=0').fetchall()
+            sessions = db.execute('SELECT sid,state,touched FROM sessions WHERE retired=0').fetchall()
             for session in sessions:
                 active = db.execute("SELECT 1 FROM jobs WHERE sid=? AND status IN ('reserved','running','stopping')",(session['sid'],)).fetchone()
                 if active:
@@ -264,7 +425,7 @@ class Runtime:
                         shutil.rmtree(candidate)
                 # Keep current artifact jobs and active tasks; old completed
                 # status/history records must not grow forever in live sessions.
-                old = db.execute("SELECT id FROM jobs WHERE sid=? AND created<? AND status NOT IN ('reserved','running','stopping')",(session['sid'],time.time()-self.policy.ttl)).fetchall()
+                old = db.execute("SELECT id FROM jobs WHERE sid=? AND created<? AND status NOT IN ('reserved','running','stopping')",(session['sid'],time.time()-self.ttl(session))).fetchall()
                 for row in old:
                     if row['id'] not in keep:
                         db.execute('DELETE FROM jobs WHERE id=?',(row['id'],))

@@ -26,6 +26,12 @@ window.fetch = function(url, options = {}) {
     return _nativeFetch.call(this, url, options);
 };
 
+// ─── Icons ───
+// Markup for one decorative icon from the shared sprite (static/icons.svg).
+function svgIcon(name) {
+    return `<svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#${name}"></use></svg>`;
+}
+
 // ─── State ───
 let currentStep = 1;
 let uploadMode = sessionStorage.getItem('uploadMode') || 'target'; // 'target' | 'affinity'
@@ -160,6 +166,10 @@ window.addEventListener('DOMContentLoaded', async () => {
     setupModeSwitcher();
     setupPriceUpload();
     setupOptSettings();
+    setupExampleButtons();
+    setupResultsLink();
+    // Results and example links open finished work directly, even in a new browser.
+    const viewResults = new URLSearchParams(window.location.search).get('view') === 'results';
 
     // Restore UI if we have saved files
     if (uploadMode === 'target') {
@@ -188,7 +198,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
         if (optState.status === 'complete') {
             const savedStep = sessionStorage.getItem('currentStep');
-            if (savedStep === '4') {
+            if (savedStep === '4' || viewResults) {
                 goToStep(4);
                 await loadResults();
             } else {
@@ -229,6 +239,7 @@ window.addEventListener('DOMContentLoaded', async () => {
             goToStep(2);
             updatePipelineUI(pipeState);
         }
+        if (viewResults) history.replaceState(null, '', window.location.pathname);
     } catch (err) {
         console.error('Failed to restore backend state on load:', err);
     }
@@ -312,6 +323,7 @@ const targetSearchStatus = $('#targetSearchStatus');
 const affinityProcessingStatus = $('#affinityProcessingStatus');
 const exampleDownloadBtn = $('#exampleDownloadBtn');
 const exampleDownloadText = $('#exampleDownloadText');
+const exampleLoadText = $('#exampleLoadText');
 
 function setupModeSwitcher() {
     if (!modeTargetBtn || !modeAffinityBtn) return;
@@ -332,6 +344,7 @@ function setupModeSwitcher() {
             if (dropZoneHint) dropZoneHint.textContent = 'CSV or Excel (.xlsx) with a "Target" column · Accepts target names, ChEMBL IDs, Gene Symbols, or UniProt Accessions';
             if (exampleDownloadBtn) exampleDownloadBtn.href = '/static/example_targets.xlsx';
             if (exampleDownloadText) exampleDownloadText.textContent = 'Download Example Targets';
+            if (exampleLoadText) exampleLoadText.textContent = EXAMPLE_FILES.target.label;
             if (affinitySummary) affinitySummary.style.display = 'none';
             renderFiles();
         } else {
@@ -342,6 +355,7 @@ function setupModeSwitcher() {
             if (dropZoneHint) dropZoneHint.textContent = 'CSV or Excel (.xlsx) with "Compound", "Target", and "Affinity" (pKd, higher value means better affinity) columns · Accepts compound names, ChEMBL IDs, SMILES Strings, and InChIKeys for compound IDs & target names, ChEMBL IDs, Gene Symbols and UniProt Accessions for target IDs';
             if (exampleDownloadBtn) exampleDownloadBtn.href = '/static/example_affinity.xlsx';
             if (exampleDownloadText) exampleDownloadText.textContent = 'Download Example Affinity Data';
+            if (exampleLoadText) exampleLoadText.textContent = EXAMPLE_FILES.affinity.label;
             if (validationSummary) validationSummary.style.display = 'none';
             if (uploadedAffinityFilesData && uploadedAffinityFilesData.length > 0) {
                 renderAffinityFiles();
@@ -370,6 +384,61 @@ function setupModeSwitcher() {
 
     // Apply saved mode
     applyMode(uploadMode);
+}
+
+// ─── Example Data & Results Link ───
+const EXAMPLE_FILES = {
+    target: {url: '/static/example_targets.xlsx', name: 'example_targets.xlsx', label: 'Load Example Targets'},
+    affinity: {url: '/static/example_affinity.xlsx', name: 'example_affinity.xlsx', label: 'Load Example Affinity Data'},
+    prices: {url: '/static/example_prices.xlsx', name: 'example_prices.xlsx'},
+};
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+// Example files go through the same upload path as a user's own files.
+async function loadExampleFile(example, handler, button) {
+    if (button) button.disabled = true;
+    try {
+        const res = await fetch(example.url);
+        if (!res.ok) throw new Error('Could not load the example file. Please try again.');
+        const blob = await res.blob();
+        await handler([new File([blob], example.name, {type: XLSX_MIME})]);
+    } catch (err) {
+        showError(uploadError, err.message);
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+function setupExampleButtons() {
+    const loadBtn = $('#exampleLoadBtn');
+    if (loadBtn) {
+        loadBtn.addEventListener('click', () => loadExampleFile(EXAMPLE_FILES[uploadMode], handleFileUpload, loadBtn));
+    }
+    const priceBtn = $('#priceExampleLoadBtn');
+    if (priceBtn) {
+        priceBtn.addEventListener('click', () => loadExampleFile(EXAMPLE_FILES.prices, handlePriceFileUpload, priceBtn));
+    }
+}
+
+function setupResultsLink() {
+    const input = $('#resultsLinkInput');
+    const copyBtn = $('#resultsLinkCopyBtn');
+    if (input && copyBtn) {
+        copyBtn.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(input.value);
+            } catch {
+                input.select();
+                document.execCommand('copy');
+            }
+            copyBtn.textContent = 'Copied';
+            setTimeout(() => { copyBtn.textContent = 'Copy link'; }, 2000);
+        });
+    }
+    const notice = $('#expiredLinkNotice');
+    if (notice && new URLSearchParams(window.location.search).get('link') === 'expired') {
+        notice.style.display = 'block';
+    }
 }
 
 // Custom Price Upload Handling
@@ -560,7 +629,7 @@ function renderPriceFiles() {
         leftSide.style.gap = '0.75rem';
 
         const iconSpan = document.createElement('span');
-        iconSpan.textContent = '📎';
+        iconSpan.innerHTML = svgIcon('paperclip');
         const textSpan = document.createElement('span');
         textSpan.textContent = fileData.name;
 
@@ -569,7 +638,7 @@ function renderPriceFiles() {
 
         const rightSide = document.createElement('div');
         const deleteBtn = document.createElement('span');
-        deleteBtn.textContent = '❌';
+        deleteBtn.innerHTML = svgIcon('x');
         deleteBtn.style.cursor = 'pointer';
         deleteBtn.style.color = '#ff4a4a';
         deleteBtn.title = `Remove ${fileData.name}`;
@@ -664,7 +733,7 @@ function renderPriceFiles() {
                 textSpan.textContent = priceAggregate?.compoundLabels?.[c] || c;
 
                 const delBtn = document.createElement('span');
-                delBtn.textContent = '❌';
+                delBtn.innerHTML = svgIcon('x');
                 delBtn.className = 'target-list-delete';
                 delBtn.title = 'Remove compound';
                 delBtn.onclick = () => {
@@ -883,7 +952,7 @@ function renderFiles() {
         leftSide.style.gap = '0.75rem';
 
         const iconSpan = document.createElement('span');
-        iconSpan.textContent = '📎';
+        iconSpan.innerHTML = svgIcon('paperclip');
         const textSpan = document.createElement('span');
         textSpan.textContent = fileData.name;
 
@@ -892,7 +961,7 @@ function renderFiles() {
 
         const rightSide = document.createElement('div');
         const deleteBtn = document.createElement('span');
-        deleteBtn.textContent = '❌';
+        deleteBtn.innerHTML = svgIcon('x');
         deleteBtn.style.cursor = 'pointer';
         deleteBtn.style.color = '#ff4a4a';
         deleteBtn.onclick = () => {
@@ -1002,7 +1071,7 @@ function renderFiles() {
             textSpan.textContent = matchStr;
 
             const delBtn = document.createElement('span');
-            delBtn.textContent = '❌';
+            delBtn.innerHTML = svgIcon('x');
             delBtn.className = 'target-list-delete';
             delBtn.title = 'Remove target';
             delBtn.onclick = () => {
@@ -1127,7 +1196,7 @@ function renderAffinityFiles() {
         leftSide.style.gap = '0.75rem';
 
         const iconSpan = document.createElement('span');
-        iconSpan.textContent = '📎';
+        iconSpan.innerHTML = svgIcon('paperclip');
         const textSpan = document.createElement('span');
         textSpan.textContent = fileData.name;
 
@@ -1136,7 +1205,7 @@ function renderAffinityFiles() {
 
         const rightSide = document.createElement('div');
         const deleteBtn = document.createElement('span');
-        deleteBtn.textContent = '❌';
+        deleteBtn.innerHTML = svgIcon('x');
         deleteBtn.style.cursor = 'pointer';
         deleteBtn.style.color = '#ff4a4a';
         deleteBtn.title = `Remove ${fileData.name}`;
@@ -1258,7 +1327,7 @@ function renderAffinityFiles() {
                 textSpan.textContent = affinityAggregate?.compoundLabels?.[c] || c;
 
                 const delBtn = document.createElement('span');
-                delBtn.textContent = '❌';
+                delBtn.innerHTML = svgIcon('x');
                 delBtn.className = 'target-list-delete';
                 delBtn.title = 'Remove compound';
                 delBtn.onclick = () => {
@@ -1331,7 +1400,7 @@ function renderAffinityFiles() {
                 textSpan.textContent = affinityAggregate?.targetLabels?.[t] || t;
 
                 const delBtn = document.createElement('span');
-                delBtn.textContent = '❌';
+                delBtn.innerHTML = svgIcon('x');
                 delBtn.className = 'target-list-delete';
                 delBtn.title = 'Remove target';
                 delBtn.onclick = () => {
@@ -1506,17 +1575,26 @@ function startPipelinePolling() {
     });
 }
 
+const PIPELINE_STEP_ICONS = {pending: 'circle', done: 'check', error: 'x-circle'};
+
+// Swap a pipeline step's icon only when its state changes, so polling never churns the DOM.
+function setStepIcon(icon, state) {
+    if (icon.dataset.state === state) return;
+    icon.dataset.state = state;
+    icon.innerHTML = state === 'running' ? '<span class="spinner"></span>' : svgIcon(PIPELINE_STEP_ICONS[state]);
+}
+
 function resetPipelineUI() {
     const steps = $$('.pipeline-step');
     steps.forEach((s) => {
         s.classList.remove('active', 'completed', 'error');
-        s.querySelector('.step-icon').textContent = '⬜';
+        setStepIcon(s.querySelector('.step-icon'), 'pending');
     });
     $('#pipelineError').style.display = 'none';
     $('#goToConfigBtn').disabled = true;
 
     // Reset title
-    $('#matrixTitle').innerHTML = '<span class="icon">⚙️</span> Building Selectivity Matrix';
+    $('#matrixTitle').innerHTML = `<span class="icon">${svgIcon('settings')}</span> Building Selectivity Matrix`;
 
     // Set step 1 label dynamically based on mode
     const step1NameEl = document.querySelector('.pipeline-step[data-pipeline="1"] .step-text');
@@ -1542,9 +1620,7 @@ function updatePipelineUI(data) {
         if (pStep < currentPipeStep) {
             s.classList.remove('active', 'error');
             s.classList.add('completed');
-            if (icon.textContent !== '✅') {
-                icon.textContent = '✅';
-            }
+            setStepIcon(icon, 'done');
             if (data.step_summaries && data.step_summaries[pStep]) {
                 if (detailEl.textContent !== data.step_summaries[pStep]) {
                     detailEl.textContent = data.step_summaries[pStep];
@@ -1555,30 +1631,22 @@ function updatePipelineUI(data) {
             if (data.status === 'error') {
                 s.classList.remove('active', 'completed');
                 s.classList.add('error');
-                if (icon.textContent !== '❌') {
-                    icon.textContent = '❌';
-                }
+                setStepIcon(icon, 'error');
             } else if (data.status === 'complete') {
                 s.classList.remove('active', 'error');
                 s.classList.add('completed');
-                if (icon.textContent !== '✅') {
-                    icon.textContent = '✅';
-                }
+                setStepIcon(icon, 'done');
             } else {
                 s.classList.remove('completed', 'error');
                 s.classList.add('active');
-                if (!icon.querySelector('.spinner')) {
-                    icon.innerHTML = '<span class="spinner"></span>';
-                }
+                setStepIcon(icon, 'running');
             }
             if (data.detail && detailEl.textContent !== data.detail) {
                 detailEl.textContent = data.detail;
             }
         } else {
             s.classList.remove('active', 'completed', 'error');
-            if (icon.textContent !== '⬜') {
-                icon.textContent = '⬜';
-            }
+            setStepIcon(icon, 'pending');
         }
     });
 
@@ -1587,7 +1655,7 @@ function updatePipelineUI(data) {
         steps.forEach((s) => {
             s.classList.remove('active');
             s.classList.add('completed');
-            s.querySelector('.step-icon').textContent = '✅';
+            setStepIcon(s.querySelector('.step-icon'), 'done');
             const pStep = parseInt(s.dataset.pipeline);
             if (data.step_summaries && data.step_summaries[pStep]) {
                 s.querySelector('.step-detail').textContent = data.step_summaries[pStep];
@@ -1602,7 +1670,7 @@ function updatePipelineUI(data) {
         $('#goToConfigBtn').disabled = false;
 
         // Update title to indicate completion
-        $('#matrixTitle').innerHTML = '<span class="icon">✅</span> Selectivity Matrix Complete';
+        $('#matrixTitle').innerHTML = `<span class="icon">${svgIcon('check')}</span> Selectivity Matrix Complete`;
     }
 
     if (data.status === 'error') {
@@ -2290,6 +2358,32 @@ async function loadResults() {
     ]);
 }
 
+// Outbound links only for well-formed identifiers; text is never parsed as HTML.
+const COMPOUND_LINKS = {
+    chembl: id => /^CHEMBL\d+$/i.test(id)
+        ? 'https://www.ebi.ac.uk/chembl/explore/compound/' + encodeURIComponent(id.toUpperCase()) : null,
+    inchikey: key => /^[A-Z]{14}-[A-Z]{10}-[A-Z]$/.test(key)
+        ? 'https://pubchem.ncbi.nlm.nih.gov/#query=' + encodeURIComponent(key) : null,
+};
+
+function compoundCell(value, kind, className = 'metric-name') {
+    const cell = document.createElement('td');
+    if (className) cell.className = className;
+    const known = value && value !== 'Unknown' ? String(value) : '';
+    const href = known && COMPOUND_LINKS[kind] ? COMPOUND_LINKS[kind](known) : null;
+    if (href) {
+        const link = document.createElement('a');
+        link.href = href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = known;
+        cell.appendChild(link);
+    } else {
+        cell.textContent = known || '—';
+    }
+    return cell;
+}
+
 async function loadComparison() {
     try {
         const res = await fetch('/api/results');
@@ -2375,20 +2469,14 @@ async function loadComparison() {
             compoundsBody.innerHTML = '';
             lib.compounds.forEach((c) => {
                 const tr = document.createElement('tr');
-                const compoundIdVal = (c.name && c.name !== 'Unknown') ? c.name : '—';
-                const chemblVal = (c.chembl_id && c.chembl_id !== 'Unknown') ? c.chembl_id : '—';
-                const inchikeyVal = (c.inchikey && c.inchikey !== 'Unknown') ? c.inchikey : '—';
-                const priceVal = `$${Number(c.price || 0).toFixed(2)}`;
-
-                const values = hasCustomAffinity
-                    ? [compoundIdVal, chemblVal, inchikeyVal, priceVal]
-                    : [chemblVal, inchikeyVal, priceVal];
-                values.forEach((value, index) => {
-                    const cell = document.createElement('td');
-                    cell.className = index === values.length - 1 ? 'value' : 'metric-name';
-                    cell.textContent = value;
-                    tr.appendChild(cell);
-                });
+                const identifiers = hasCustomAffinity
+                    ? [[c.name, null], [c.chembl_id, 'chembl'], [c.inchikey, 'inchikey']]
+                    : [[c.chembl_id, 'chembl'], [c.inchikey, 'inchikey']];
+                identifiers.forEach(([value, kind]) => tr.appendChild(compoundCell(value, kind)));
+                const priceCell = document.createElement('td');
+                priceCell.className = 'value';
+                priceCell.textContent = `$${Number(c.price || 0).toFixed(2)}`;
+                tr.appendChild(priceCell);
                 compoundsBody.appendChild(tr);
             });
         }

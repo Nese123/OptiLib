@@ -110,8 +110,10 @@
             const custom = data.comparison.has_custom_affinity;
             for (const item of data.comparison.library.compounds) {
                 const row = document.createElement('tr');
-                const values = custom ? [item.name,item.chembl_id,item.inchikey,`$${item.price.toFixed(2)}`] : [item.chembl_id,item.inchikey,`$${item.price.toFixed(2)}`];
-                values.forEach(value => { const cell = document.createElement('td'); cell.textContent = value || '—'; row.append(cell); });
+                const identifiers = custom ? [[item.name,null],[item.chembl_id,'chembl'],[item.inchikey,'inchikey']] : [[item.chembl_id,'chembl'],[item.inchikey,'inchikey']];
+                identifiers.forEach(([value, kind]) => row.append(compoundCell(value, kind)));
+                const price = document.createElement('td'); price.className = 'value'; price.textContent = `$${item.price.toFixed(2)}`;
+                row.append(price);
                 body.append(row);
             }
             label.textContent = `${offset + 1}–${Math.min(offset + 100, data.total)} of ${data.total}`;

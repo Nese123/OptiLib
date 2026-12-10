@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>OptiLib - {{ heading }}</title>
+    <link rel="stylesheet" href="/static/style.css?v=2.2">
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+
+<body class="tool-page">
+
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <nav class="navbar scrolled" id="navbar">
+        <div class="navbar-inner">
+            <a href="/" class="navbar-brand">
+                <img src="/static/logo.png" alt="OptiLib Logo" class="navbar-logo">
+                <span class="navbar-title"><span class="text-teal">Opti</span><span class="text-white">Lib</span></span>
+            </a>
+            <div class="navbar-links">
+                <a href="/" class="nav-link">Home</a>
+                <a href="/optimize" class="nav-link">Optimizer</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="app-container tool-app-container" id="main-content" tabindex="-1">
+        <header class="workspace-header">
+            <h1>{{ heading }}</h1>
+        </header>
+        <section class="card session-link-card">
+            <p class="session-link-status session-link-status-{{ status }}" role="status">
+                <span class="session-link-dot" aria-hidden="true"></span>
+                <strong>{{ title }}</strong>
+            </p>
+            <p class="session-link-detail">{{ detail }}</p>
+            {% if action %}
+            <form method="post" action="{{ action }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary">{{ button }}</button>
+                <a href="/optimize" class="btn btn-secondary">Start a new optimization</a>
+            </form>
+            <p class="session-link-note">Anyone with a results link can view and change its session, so share it
+                only with collaborators. Sessions are kept for {{ retention_days }} days after their last visit.
+                Refresh this page to update the status.</p>
+            {% else %}
+            <a href="/optimize" class="btn btn-primary">Start a new optimization</a>
+            {% endif %}
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="section-container">
+            <div class="footer-content">
+                {% include '_license_notice.html' %}
+            </div>
+        </div>
+    </footer>
+
+</body>
+
+</html>

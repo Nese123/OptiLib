@@ -63,7 +63,7 @@ sys.path.insert(0, str(MOLPRICE_DIR))
 
 from bin.numpy_predict import NumpyFingerprints
 from core.selectivity import generate_selectivity_matrix, SELECTIVITY_SCORING_VERSION
-from core.chembl import get_selectivity_provenance
+from core.chembl import chembl_release, get_selectivity_provenance
 from core.storage import publish_matrix, ensure_matrix_excel
 from core.queries import read_chembl_candidates
 from core.state import make_session_state
@@ -144,9 +144,9 @@ def set_security_headers(response):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
-        "script-src 'self' https://cdn.plot.ly; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "font-src 'self'; "
         "img-src 'self' data: blob:; "
         "connect-src 'self'; "
         "frame-ancestors 'self'"
@@ -725,6 +725,11 @@ def _resolve_affinity_prices(meta_records, compounds_map, price_state):
 #  ROUTES — Pages & Health Checks
 # ═══════════════════════════════════════════════════════════════
 
+@app.context_processor
+def data_release():
+    return {"chembl_release": chembl_release(get_chembl_db_path())}
+
+
 @app.route("/")
 def home():
     return render_template("home.html")
@@ -733,6 +738,12 @@ def home():
 @app.route("/optimize")
 def tool():
     return render_template("index.html")
+
+
+@app.route("/license")
+@limiter.exempt
+def license_text():
+    return send_file(PROJECT_ROOT / "LICENSE", mimetype="text/plain")
 
 
 @app.route("/favicon.ico")

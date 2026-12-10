@@ -7,12 +7,9 @@
     <meta name="description"
         content="NSGA-II Drug Library Optimization - Upload disease targets, build selectivity matrices, and optimize compound libraries interactively.">
     <title>OptiLib - Optimization Tool</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=2.0">
-    <script defer src="https://cdn.plot.ly/plotly-cartesian-2.35.0.min.js" charset="utf-8"></script>
+    <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/static/style.css?v=2.2">
+    <script defer src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8"></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% if public_mode %}
@@ -51,6 +48,20 @@
         <header class="workspace-header">
             <h1>Build your optimized library</h1>
             <p>Upload your data, configure the optimization, and explore the balance between selectivity and cost.</p>
+            {% if public_mode %}
+            <div class="results-link-box" id="resultsLinkBox">
+                <label for="resultsLinkInput" class="results-link-label">Your private results link</label>
+                <div class="results-link-row">
+                    <input type="text" id="resultsLinkInput" class="results-link-input" value="{{ results_url }}" readonly>
+                    <button type="button" class="btn btn-secondary" id="resultsLinkCopyBtn">Copy link</button>
+                </div>
+                <p class="results-link-hint">Bookmark this link to return to your data, job status and results for
+                    {{ retention_days }} days after your last visit, including from another device. Anyone with the
+                    link can view this session, so share it only with collaborators. No email or login is needed.</p>
+            </div>
+            <p class="session-notice" id="expiredLinkNotice" role="alert" style="display: none;">That results link
+                has expired. Sessions are deleted {{ retention_days }} days after their last visit.</p>
+            {% endif %}
         </header>
 
         <!-- ═══ Step Indicator ═══ -->
@@ -94,11 +105,19 @@
                     <input type="file" id="fileInput" aria-labelledby="step1Title" aria-describedby="dropZoneHint" accept=".csv,.xlsx" multiple>
                 </div>
 
-                <div style="margin-top: 1.5rem; text-align: center;">
+                <div class="example-actions" style="margin-top: 1.5rem; text-align: center;">
+                    <button type="button" class="btn btn-secondary" id="exampleLoadBtn"
+                        style="padding: 0.5rem 1rem; font-size: 0.9rem;">
+                        <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#file"></use></svg></span> <span id="exampleLoadText">Load Example Targets</span>
+                    </button>
                     <a href="/static/example_targets.xlsx" download class="btn btn-secondary"
                         id="exampleDownloadBtn" style="padding: 0.5rem 1rem; font-size: 0.9rem;">
                         <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#download"></use></svg></span> <span id="exampleDownloadText">Download Example Targets</span>
                     </a>
+                    {% if public_mode and has_example %}
+                    <a href="/example" class="btn btn-secondary" id="exampleResultsLink"
+                        style="padding: 0.5rem 1rem; font-size: 0.9rem;">View Example Results</a>
+                    {% endif %}
                 </div>
 
                 <div id="fileInfo" style="display: none; flex-direction: column; gap: 0.5rem; margin-top: 1rem;">
@@ -123,13 +142,13 @@
                 <!-- Validation Results (Target Mode) -->
                 <div class="validation-summary" id="validationSummary" style="display: none;">
                     <div class="validation-row matched" id="matchedRow">
-                        <span>✅</span>
+                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg></span>
                         <span id="matchedCount">0 targets matched</span>
                     </div>
                     <div class="target-list" id="matchedList"></div>
 
                     <div class="validation-row unmatched" id="unmatchedRow" style="display: none;">
-                        <span>❌</span>
+                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#x-circle"></use></svg></span>
                         <span id="unmatchedCount">0 targets not found</span>
                     </div>
                     <div class="target-list" id="unmatchedList" style="display: none;"></div>
@@ -138,7 +157,7 @@
                 <!-- Affinity Data Summary (Affinity Mode) -->
                 <div class="validation-summary" id="affinitySummary" style="display: none;">
                     <div class="validation-row matched">
-                        <span>✅</span>
+                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg></span>
                         <span id="affinitySummaryTitle">Affinity dataset ready</span>
                     </div>
                     <div class="affinity-stats-grid">
@@ -180,7 +199,11 @@
                         <input type="file" id="priceFileInput" aria-label="Upload custom compound prices" accept=".csv,.xlsx" multiple>
                     </div>
 
-                    <div style="margin-top: 1rem; text-align: center;">
+                    <div class="example-actions" style="margin-top: 1rem; text-align: center;">
+                        <button type="button" class="btn btn-secondary" id="priceExampleLoadBtn"
+                            style="padding: 0.45rem 0.9rem; font-size: 0.85rem;">
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#file"></use></svg></span> Load Example Price Data
+                        </button>
                         <a href="/static/example_prices.xlsx" download="example_prices.xlsx" class="btn btn-secondary"
                             id="priceExampleDownloadBtn" style="padding: 0.45rem 0.9rem; font-size: 0.85rem;">
                             <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#download"></use></svg></span> Download Example Price Data
@@ -211,7 +234,7 @@
                     <div class="validation-summary" id="priceValidationSummary"
                         style="display: none; margin-top: 1rem;">
                         <div class="validation-row matched" id="priceMatchedRow">
-                            <span>✅</span>
+                            <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg></span>
                             <span id="priceMatchedCount">0 unique prices loaded</span>
                         </div>
                         <div class="affinity-list-label" id="priceCompoundLabel"
@@ -263,25 +286,25 @@
         <!-- ═══════════════════════════════════════════════════════ -->
         <section class="step-section" id="step-2">
             <div class="card">
-                <h2 class="card-title" id="matrixTitle"><span class="icon">⚙️</span> Building Selectivity Matrix</h2>
+                <h2 class="card-title" id="matrixTitle"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#settings"></use></svg></span> Building Selectivity Matrix</h2>
 
                 <div class="pipeline-steps" id="pipelineSteps">
                     <div class="pipeline-step" data-pipeline="1">
-                        <span class="step-icon">⬜</span>
+                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#circle"></use></svg></span>
                         <div>
                             <div class="step-text">Searching for selective compounds</div>
                             <div class="step-detail" data-detail="1"></div>
                         </div>
                     </div>
                     <div class="pipeline-step" data-pipeline="2">
-                        <span class="step-icon">⬜</span>
+                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#circle"></use></svg></span>
                         <div>
                             <div class="step-text">Getting price data</div>
                             <div class="step-detail" data-detail="2"></div>
                         </div>
                     </div>
                     <div class="pipeline-step" data-pipeline="3">
-                        <span class="step-icon">⬜</span>
+                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#circle"></use></svg></span>
                         <div>
                             <div class="step-text">Saving matrix</div>
                             <div class="step-detail" data-detail="3"></div>
@@ -309,7 +332,7 @@
         <!-- ═══════════════════════════════════════════════════════ -->
         <section class="step-section" id="step-3">
             <div class="card">
-                <h2 class="card-title"><span class="icon">⚙️</span> Configure NSGA-II Optimization</h2>
+                <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#settings"></use></svg></span> Configure NSGA-II Optimization</h2>
 
                 <!-- Dataset Summary -->
                 <div class="stats-row" id="datasetStats">
@@ -486,7 +509,7 @@
 
                 <div class="btn-row optimization-actions" style="margin-top: 0;">
                     <div id="optCompleteBanner" class="opt-complete-inline" style="display: none;">
-                        <span class="opt-complete-icon">✅</span>
+                        <span class="opt-complete-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg></span>
                         <span class="opt-complete-text" id="optCompleteText">Optimization Complete</span>
                     </div>
                     <div class="optimization-buttons">
@@ -495,21 +518,21 @@
                             <span>Start Over</span>
                         </button>
                         <button class="btn btn-secondary" id="runAgainBtn" style="display: none;">
-                            <span class="btn-icon">🔄</span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#refresh"></use></svg></span>
                             <span>Run Again</span>
                         </button>
-                        <button class="btn btn-primary" id="seeResultsBtn" style="display: none;">
+                        <button class="btn btn-secondary" id="seeResultsBtn" style="display: none;">
                             <span>See Results</span>
                             <span class="btn-icon">→</span>
                         </button>
                         <button class="btn btn-primary" id="runOptBtn">
                             <span>Run Optimization</span>
-                            <span class="btn-icon">▶</span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></span>
                         </button>
                         <button class="btn btn-secondary" id="stopOptBtn"
                             style="display: none; background: #ff4a4a; color: white; border-color: #ff4a4a;">
                             <span>Stop Optimization</span>
-                            <span class="btn-icon">⏹</span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#stop"></use></svg></span>
                         </button>
                     </div>
                 </div>
@@ -520,25 +543,28 @@
         <!--  STEP 4: Results Dashboard                              -->
         <!-- ═══════════════════════════════════════════════════════ -->
         <section class="step-section" id="step-4">
+            <p class="results-help">New to these charts? Read
+                <a href="/#visualizations" target="_blank" rel="noopener">how to interpret OptiLib results</a>.
+                Compound IDs link to ChEMBL and PubChem.</p>
             <div class="results-grid">
 
                 <!-- Pareto Front Chart -->
                 <div class="card">
-                    <h2 class="card-title"><span class="icon">📈</span> Pareto Front <span class="info-icon"
+                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-line"></use></svg></span> Pareto Front <span class="info-icon"
                             data-tooltip="Displays the trade-off between maximizing selectivity and minimizing cost. Each point represents an optimized library generated during the run. On the y-axis is the total cost of the library, and on the x-axis the selectivity score of the library, which is a weighted sum of the mean and minimum selectivity of the library. Click a point on the front to see its statistics.">?</span>
                     </h2>
                     <p
                         style="text-align: center; color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 0.5rem; opacity: 0.7;">
-                        <span style="margin-right: 0.3rem;">👆</span>Click a Solution to Select It <span
+                        <span style="margin-right: 0.3rem;"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#pointer"></use></svg></span>Click a Solution to Select It <span
                             style="margin: 0 0.5rem; opacity: 0.5;">•</span> <span
-                            style="margin-right: 0.3rem;">🔍</span>Click and drag to zoom (double-click to reset)
+                            style="margin-right: 0.3rem;"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#zoom"></use></svg></span>Click and drag to zoom (double-click to reset)
                     </p>
                     <div class="chart-container" id="paretoChart" style="height: 420px;"></div>
                 </div>
 
                 <!-- Quality Score + Comparison -->
                 <div class="card">
-                    <h2 class="card-title"><span class="icon">📊</span> Library Comparison <span class="info-icon"
+                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-bar"></use></svg></span> Library Comparison <span class="info-icon"
                             data-tooltip="Compares the selected optimized library with the original compound pool across key metrics, including total cost, selectivity, target coverage, and compound count, and lists the compounds included in the selected solution.">?</span>
                     </h2>
 
@@ -584,7 +610,7 @@
 
                 <!-- Heatmap -->
                 <div class="card">
-                    <h2 class="card-title"><span class="icon">🗺️</span> Selectivity Heatmap <span class="info-icon"
+                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg></span> Selectivity Heatmap <span class="info-icon"
                             data-tooltip="Visualizes the selectivity score for each target across the chosen library. Brighter colors indicate higher selectivity for that specific target.">?</span>
                     </h2>
                     <!-- Main Heatmap Grid: Target Slider on Top-Right, Drug Slider on Left, Heatmap Chart on Right -->
@@ -651,7 +677,7 @@
 
                 <!-- Distribution -->
                 <div class="card">
-                    <h2 class="card-title"><span class="icon">📈</span> Target Selectivity Distribution <span
+                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-bar"></use></svg></span> Target Selectivity Distribution <span
                             class="info-icon"
                             data-tooltip="Shows the frequency distribution of selectivity scores across all targets. A distribution shifted to the right indicates the library covers many targets with high selectivity.">?</span>
                     </h2>
@@ -698,7 +724,7 @@
                             <span>Re-configure & Run Again</span>
                         </button>
                         <button class="btn btn-secondary" id="newRunBtn">
-                            <span class="btn-icon">🔄</span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#refresh"></use></svg></span>
                             <span>New Data</span>
                         </button>
                     </div>
@@ -717,17 +743,14 @@
                     <span class="footer-title"><span class="text-teal">Opti</span><span
                             class="text-white">Lib</span></span>
                 </div>
-                <p class="footer-text">© Copyright 2026 <a
-                        href="https://www.helsinki.fi/en/hilife-helsinki-institute-life-science/units/fimm"
-                        target="_blank" rel="noopener noreferrer">FIMM</a> – Institute for Molecular Medicine Finland.
-                    All rights reserved.</p>
+                {% include '_license_notice.html' %}
             </div>
         </div>
     </footer>
 
     <script src="/static/navigation.js?v=1.0"></script>
-    <script defer src="/static/app.js?v=7.6"></script>
-    {% if public_mode %}<script defer src="/static/public.js?v=3"></script>{% endif %}
+    <script defer src="/static/app.js?v=7.8"></script>
+    {% if public_mode %}<script defer src="/static/public.js?v=4"></script>{% endif %}
 
 </body>
 

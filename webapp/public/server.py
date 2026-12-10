@@ -12,7 +12,8 @@ from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 
-from flask import Flask, g, request, session, render_template, send_file, Response
+from flask import Flask, g, request, session, render_template, send_file, Response, redirect, url_for
+from itsdangerous import BadSignature, URLSafeSerializer
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_wtf.csrf import CSRFProtect, CSRFError, validate_csrf
@@ -22,6 +23,7 @@ from werkzeug.utils import secure_filename
 
 from .config import ROOT, Policy, MiB, configure_security
 from .runtime import Runtime, Rejected
+from webapp.core.chembl import chembl_release
 
 logger = logging.getLogger('optilib.http')
 HEATMAP_PRELOAD_MAX_CELLS = 50000
@@ -59,6 +61,13 @@ def create_app(policy=None):
     runtime = Runtime(policy)
     epoch = runtime.start_epoch()
     app.extensions.update(runtime=runtime,policy=policy,public_limiter=limiter)
+    # Results links carry a signed session ID: knowing a raw ID grants nothing.
+    links = URLSafeSerializer(app.secret_key,salt='optilib-results-link')
+    retention_days = max(1,round(policy.result_ttl/86400))
+
+    @app.context_processor
+    def data_release():
+        return {'chembl_release': chembl_release(policy.chembl)}
 
     def current():
         if not hasattr(g,'optilib_session'):
@@ -116,7 +125,7 @@ def create_app(policy=None):
     def headers(response):
         response.headers.update({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN',
                                  'Referrer-Policy':'strict-origin-when-cross-origin','X-Request-ID':g.get('request_id',''),
-                                 'Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.plot.ly; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"})
+                                 'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"})
         if request.path.startswith('/api/') or request.path=='/optimize':
             response.headers['Cache-Control']='private, no-store'
             response.vary.add('Cookie')
@@ -150,11 +159,103 @@ def create_app(policy=None):
 
     @app.get('/')
     def home():
-        return render_template('home.html')
+        return render_template('home.html',public_mode=True,has_example=runtime.has_example(),retention_days=retention_days)
 
     @app.get('/optimize')
     def optimize_page():
-        return render_template('index.html',public_mode=True,session_id=current()['sid'])
+        sid=current()['sid']
+        return render_template('index.html',public_mode=True,session_id=sid,has_example=runtime.has_example(),
+                               retention_days=retention_days,
+                               results_url=url_for('results_link',token=links.dumps(sid),_external=True))
+
+    @app.get('/license')
+    @limiter.exempt
+    def license_text():
+        return send_file(ROOT/'LICENSE',mimetype='text/plain')
+
+    def job_summary(sid):
+        """Human-readable status of the newest computation in a session."""
+        with runtime.connect() as db:
+            row=db.execute("SELECT id FROM jobs WHERE sid=? AND kind IN ('chembl','affinity','optimization') "
+                           "ORDER BY created DESC LIMIT 1",(sid,)).fetchone()
+        if row is None:
+            return 'idle','No computation started yet','Open the session to upload data and build a selectivity matrix.'
+        job=runtime.job(row['id'])
+        progress=job['progress'] or {}
+        name='Optimization' if job['kind']=='optimization' else 'Selectivity matrix'
+        if job['status']=='reserved':
+            return 'queued',f'{name}: queued','The computation will start when server capacity is available.'
+        if job['status'] in ('running','stopping'):
+            if job['kind']=='optimization':
+                detail=f"Generation {int(progress.get('generation') or 0):,} of up to {int(progress.get('max_gen') or job['spec']['payload'].get('max_gen') or 0):,}."
+            else:
+                detail=progress.get('step_label') or 'Building the selectivity matrix.'
+            return 'running',f'{name}: running',detail
+        if job['status']=='complete':
+            if job['kind']=='optimization':
+                return 'complete','Optimization: finished','The optimized library, Pareto front and charts are ready.'
+            info=(job['result'] or {})
+            return 'complete','Selectivity matrix: ready',f"{int(info.get('num_drugs') or 0):,} compounds × {int(info.get('num_targets') or 0):,} targets. Open the session to run the optimization."
+        return 'error',f'{name}: stopped',job['error'] or 'The computation did not finish.'
+
+    def link_page(status,title,detail,*,action=None,button=None,code=200,heading='Your OptiLib results'):
+        return render_template('session_link.html',status=status,title=title,detail=detail,action=action,
+                               button=button,heading=heading,retention_days=retention_days),code
+
+    def linked_session(token):
+        try:
+            sid=links.loads(token)
+        except BadSignature:
+            return None
+        return runtime.lookup(sid)
+
+    @app.get('/r/<token>')
+    @limiter.limit('60 per minute')
+    def results_link(token):
+        # Viewing the status never switches the visitor's session: a link
+        # followed from another site must not silently replace their data.
+        linked=linked_session(token)
+        if linked is None:
+            return link_page('expired','This results link has expired',
+                             f'Sessions are deleted {retention_days} days after their last visit, or earlier when the server needs space. Start a new optimization instead.',
+                             code=404)
+        status,title,detail=job_summary(linked['sid'])
+        return link_page(status,title,detail,action=request.path,button='Open this session')
+
+    @app.post('/r/<token>')
+    @limiter.limit('20 per minute')
+    def open_results_link(token):
+        linked=linked_session(token)
+        if linked is None:
+            return redirect(url_for('optimize_page',link='expired'))
+        session['sid']=linked['sid']
+        g.pop('optilib_session',None)
+        return redirect(url_for('optimize_page',view='results'))
+
+    @app.get('/example')
+    @limiter.limit('60 per minute')
+    def example_page():
+        if not runtime.has_example():
+            return link_page('expired','The example result is not available','The example has not been built on this server yet.',code=404,heading='Example results')
+        return link_page('complete','Example: optimized library for the example target list',
+                         'Opens a real, fully interactive OptiLib result computed from the 40 targets in example_targets.xlsx, in a new session of your own. '
+                         'Your current session is not deleted: return to it with its results link.',
+                         action=request.path,button='Open example results',heading='Example results')
+
+    @app.post('/example')
+    @limiter.limit('10 per minute')
+    def open_example():
+        if not runtime.has_example():
+            raise Rejected('The example result is not available on this server.',404)
+        fresh=runtime.session(None,epoch,fresh=True)
+        try:
+            runtime.clone_example(fresh['sid'])
+        except Exception:
+            runtime.retire(fresh['sid'])
+            raise
+        session['sid']=fresh['sid']
+        g.pop('optilib_session',None)
+        return redirect(url_for('optimize_page',view='results'))
 
     @app.get('/favicon.ico')
     @limiter.exempt

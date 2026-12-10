@@ -33,6 +33,9 @@ class Policy:
         self.free_bytes = positive('MIN_FREE_STORAGE_BYTES', 4 * GiB)
         self.sessions = positive('MAX_SESSIONS', 100)
         self.ttl = positive('SESSION_TTL_SECONDS', 7200)
+        # Sessions holding uploads or results stay reachable through their
+        # private results link for this long after the last visit.
+        self.result_ttl = max(self.ttl, positive('RESULT_TTL_SECONDS', 7 * 86400))
         self.cleanup_seconds = positive('CLEANUP_INTERVAL_SECONDS', 30)
         self.optimization_seconds = positive('OPTIMIZATION_TIMEOUT_SECONDS', 14400)
         self.stage_seconds = positive('STAGE_TIMEOUT_SECONDS', 3600)

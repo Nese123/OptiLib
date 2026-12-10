@@ -134,6 +134,19 @@ sudo docker compose logs --tail=100 optilib computation
 The app listens on `127.0.0.1:5000`. Complete HTTPS setup before using it in a
 browser because production session cookies require HTTPS.
 
+Build the interactive example result linked from the home page and the optimizer
+(**View Example Results**). The script runs a 40-kinase panel
+(`webapp/static/example_results_targets.csv`) through the real pipeline with the default settings and publishes the result to
+`<runtime>/example`. It uses its own temporary runtime, so it does not occupy the
+public computation slots, but it needs the same CPU and memory as a user job:
+
+```bash
+sudo docker compose run --rm --no-deps computation python scripts/build_example_results.py
+```
+
+Until the example is built, the example buttons are hidden and `/example`
+returns 404. Rebuild it after every ChEMBL or MolPort update.
+
 ## 6. Obtain an HTTPS certificate
 
 First, create a temporary HTTP site so Certbot can verify your domain:
@@ -219,8 +232,11 @@ curl -i https://optilib.example.com/health
 
 HTTP should redirect to HTTPS, and `/health` should return `200 OK`. Open
 `https://optilib.example.com` in a browser and test an upload, matrix creation,
-optimization, solution selection, and both CSV and XLSX downloads. Check from
-another machine that port 5000 is inaccessible.
+optimization, solution selection, and both CSV and XLSX downloads. Copy the
+private results link from the optimizer, open it in a private window and check that
+it shows the job status and reopens the session. Open **View Example Results** and
+select another Pareto point. Check from another machine that port 5000 is
+inaccessible.
 
 Monitor `/health`, Docker logs, and host disk/memory usage. Docker restarts exited
 services, but an unhealthy status alone does not trigger a restart. Test your
@@ -228,9 +244,12 @@ expected job sizes on the server before opening it to public use.
 
 ## Updating the application
 
-Tell users before restarting: sessions and their jobs do not survive a web
-restart, so users should download results first. Keep a tested previous image and
-matching database backup for rollback.
+Sessions, uploads and finished results survive restarts, so private results
+links keep working (sessions with data are kept for `RESULT_TTL_SECONDS`, 7 days
+by default, after their last visit). Computations still running during a restart
+are cancelled, so tell users before restarting. Keep a tested previous image and
+matching database backup for rollback. Keep `SECRET_KEY` unchanged across
+releases: changing it invalidates every results link.
 
 From the repository directory, deploy a tested release:
 
@@ -290,8 +309,10 @@ sudo docker compose --profile maintenance run --rm --no-deps molport-updater \
   python scripts/prepare_readonly_databases.py
 sudo docker compose up -d computation optilib
 curl -i https://optilib.example.com/health
+sudo docker compose run --rm --no-deps computation python scripts/build_example_results.py
 ```
 
 Back up source databases and private configuration regularly. Session outputs in
-`/var/lib/optilib/runtime` are temporary and do not need backups. Keep maintenance
+`/var/lib/optilib/runtime` are temporary and do not need backups; the example
+result in its `example` folder can be rebuilt with the script above. Keep maintenance
 logs outside that directory and configure host log rotation.

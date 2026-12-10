@@ -7,12 +7,9 @@
     <meta name="description"
         content="OptiLib - An intelligent drug library optimization platform using NSGA-II to maximize target selectivity while minimizing cost.">
     <title>OptiLib - Drug Library Optimization</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=1.9">
-    <script src="https://cdn.plot.ly/plotly-cartesian-2.35.0.min.js" charset="utf-8" defer></script>
+    <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/static/style.css?v=2.2">
+    <script src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8" defer></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 </head>
@@ -78,6 +75,11 @@
                     <span>Start Optimization</span>
                     <span class="btn-icon">→</span>
                 </a>
+                {% if public_mode and has_example %}
+                <a href="/example" class="btn btn-secondary btn-lg" id="heroExampleBtn">
+                    <span>View Example Results</span>
+                </a>
+                {% endif %}
                 <a href="#set-up" class="btn btn-secondary btn-lg" id="heroLearnBtn">
                     <span>Learn More</span>
                     <span class="btn-icon">↓</span>
@@ -482,7 +484,7 @@
                     <p class="opt-adv-card-desc">
                         For users who want to fine-tune the algorithm, OptiLib has several advanced parameters.
                         These are the population size, mutation multiplier, max generations and termination period.
-                        These allow the for the tuning of the quality of solutions, exploration and convergence of the
+                        These allow tuning of the solution quality, exploration and convergence of the
                         algorithm.
                     </p>
                 </div>
@@ -588,7 +590,7 @@
                                 <span class="opt-adv-feat-bullet">•</span>
                                 <div><strong>Plateau Detection:</strong> If objective improvement remains below
                                     F-Tolerance for this duration, the algorithm automatically
-                                    stop the optimization. Higher values may improve solutions, but increase
+                                    stops the optimization. Higher values may improve solutions, but increase
                                     optimization time.</div>
                             </div>
                         </div>
@@ -628,6 +630,12 @@
                     selectivity distribution, allowing you to inspect trade-offs, target coverage, and selectivity
                     profiles with precision.
                 </p>
+                {% if public_mode and has_example %}
+                <p class="section-subtitle">The charts below are illustrations.
+                    <a href="/example" class="text-teal">Open the example results</a> to explore a real, fully
+                    interactive result computed for a panel of 40 human protein kinases
+                    (<a href="/static/example_results_targets.csv" download class="text-teal">target list</a>).</p>
+                {% endif %}
             </div>
 
             <div class="viz-showcase">
@@ -828,6 +836,18 @@
         </div>
     </section>
 
+    <!-- ═══ Privacy ═══ -->
+    <section class="privacy-section" aria-label="Privacy">
+        <div class="section-container">
+            <p class="privacy-note" id="privacy">
+                <strong>Privacy.</strong> No login, registration or email address is required. Uploaded data and
+                results are visible only to you and to anyone you share your private results link with{% if public_mode %},
+                and are deleted {{ retention_days }} days after your last visit{% endif %}. OptiLib sets a single
+                session cookie and uses no tracking or third-party cookies.
+            </p>
+        </div>
+    </section>
+
     <!-- ═══ Footer ═══ -->
     </main>
 
@@ -839,10 +859,7 @@
                     <span class="footer-title"><span class="text-teal">Opti</span><span
                             class="text-white">Lib</span></span>
                 </div>
-                <p class="footer-text">© Copyright 2026 <a
-                        href="https://www.helsinki.fi/en/hilife-helsinki-institute-life-science/units/fimm"
-                        target="_blank" rel="noopener noreferrer">FIMM</a> – Institute for Molecular Medicine Finland.
-                    All rights reserved.</p>
+                {% include '_license_notice.html' %}
             </div>
         </div>
     </footer>

@@ -53,6 +53,7 @@ test('affinity target labels survive storage and removal sends the original iden
             return {ok: true, json: async () => ({all_files: [], num_compounds: 0, num_targets: 0})};
         },
         parseJsonResponse: response => response.json(), resetOptSettingsToDefault() {},
+        svgIcon: name => `<svg data-icon="${name}"></svg>`,
     });
     vm.runInContext(section('function normalizeUploadState', 'const restoredAffinity'), context);
     vm.runInContext(section('function applyUploadResponse', '// Leave headroom'), context);
@@ -102,6 +103,7 @@ for (const kind of ['affinity', 'price']) {
                 return {ok: true, json: async () => ({all_files: [], compounds: [], num_compounds: 0, num_targets: 0, num_prices: 0})};
             },
             parseJsonResponse: response => response.json(), resetOptSettingsToDefault() {},
+            svgIcon: name => `<svg data-icon="${name}"></svg>`,
         });
         vm.runInContext(section('function normalizeUploadState', 'const restoredAffinity'), context);
         vm.runInContext(section('function applyUploadResponse', '// Leave headroom'), context);
