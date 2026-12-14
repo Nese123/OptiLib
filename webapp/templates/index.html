@@ -8,7 +8,7 @@
         content="NSGA-II Drug Library Optimization - Upload disease targets, build selectivity matrices, and optimize compound libraries interactively.">
     <title>OptiLib - Optimization Tool</title>
     <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=3.4">
+    <link rel="stylesheet" href="/static/style.css?v=3.5">
     <script defer src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8"></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -90,10 +90,10 @@
                     </button>
                 </div>
 
-                <h2 class="card-title" id="step1Title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#folder"></use></svg></span> Upload Target List</h2>
+                <h2 class="card-title" id="step1Title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#folder"></use></svg></span> Upload Target List</h2>
 
                 <div class="drop-zone" id="dropZone">
-                    <span class="upload-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#file"></use></svg></span>
+                    <span class="upload-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#file"></use></svg></span>
                     <div class="upload-text" id="dropZoneText">Drag & drop your files here, or click to browse</div>
                     <div class="upload-hint" id="dropZoneHint">CSV or Excel (.xlsx) with a "Target" column · Accepts
                         target names, ChEMBL
@@ -108,11 +108,11 @@
                 <div class="example-actions" style="margin-top: 1.5rem; text-align: center;">
                     <button type="button" class="btn btn-secondary" id="exampleLoadBtn"
                         style="padding: 0.5rem 1rem; font-size: 0.9rem;">
-                        <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#file"></use></svg></span> <span id="exampleLoadText">Load Example Targets</span>
+                        <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#file"></use></svg></span> <span id="exampleLoadText">Load Example Targets</span>
                     </button>
                     <a href="/static/example_targets.xlsx" download class="btn btn-secondary"
                         id="exampleDownloadBtn" style="padding: 0.5rem 1rem; font-size: 0.9rem;">
-                        <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#download"></use></svg></span> <span id="exampleDownloadText">Download Example Targets</span>
+                        <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#download"></use></svg></span> <span id="exampleDownloadText">Download Example Targets</span>
                     </a>
                 </div>
 
@@ -138,13 +138,13 @@
                 <!-- Validation Results (Target Mode) -->
                 <div class="validation-summary" id="validationSummary" style="display: none;">
                     <div class="validation-row matched" id="matchedRow">
-                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg></span>
+                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#check"></use></svg></span>
                         <span id="matchedCount">0 targets matched</span>
                     </div>
                     <div class="target-list" id="matchedList"></div>
 
                     <div class="validation-row unmatched" id="unmatchedRow" style="display: none;">
-                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#x-circle"></use></svg></span>
+                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#x-circle"></use></svg></span>
                         <span id="unmatchedCount">0 targets not found</span>
                     </div>
                     <div class="target-list" id="unmatchedList" style="display: none;"></div>
@@ -153,7 +153,7 @@
                 <!-- Affinity Data Summary (Affinity Mode) -->
                 <div class="validation-summary" id="affinitySummary" style="display: none;">
                     <div class="validation-row matched">
-                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg></span>
+                        <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#check"></use></svg></span>
                         <span id="affinitySummaryTitle">Affinity dataset ready</span>
                     </div>
                     <div class="affinity-stats-grid">
@@ -182,7 +182,7 @@
                 <details class="secondary-upload-card" id="priceUploadCard">
                     <summary class="secondary-upload-header">
                         <span class="secondary-upload-title">
-                            <span><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#price"></use></svg></span> Custom Compound Prices (Optional)
+                            <span><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#price"></use></svg></span> Custom Compound Prices (Optional)
                         </span>
                         <span class="secondary-upload-toggle" aria-hidden="true"></span>
                     </summary>
@@ -200,11 +200,11 @@
                     <div class="example-actions" style="margin-top: 1rem; text-align: center;">
                         <button type="button" class="btn btn-secondary" id="priceExampleLoadBtn"
                             style="padding: 0.45rem 0.9rem; font-size: 0.85rem;">
-                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#file"></use></svg></span> Load Example Price Data
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#file"></use></svg></span> Load Example Price Data
                         </button>
                         <a href="/static/example_prices.xlsx" download="example_prices.xlsx" class="btn btn-secondary"
                             id="priceExampleDownloadBtn" style="padding: 0.45rem 0.9rem; font-size: 0.85rem;">
-                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#download"></use></svg></span> Download Example Price Data
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#download"></use></svg></span> Download Example Price Data
                         </a>
                     </div>
 
@@ -232,7 +232,7 @@
                     <div class="validation-summary" id="priceValidationSummary"
                         style="display: none; margin-top: 1rem;">
                         <div class="validation-row matched" id="priceMatchedRow">
-                            <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg></span>
+                            <span class="validation-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#check"></use></svg></span>
                             <span id="priceMatchedCount">0 unique prices loaded</span>
                         </div>
                         <div class="affinity-list-label" id="priceCompoundLabel"
@@ -247,8 +247,9 @@
                 <div class="threshold-control" id="thresholdControl" style="display: none; margin-top: 1.5rem;">
                     <div class="form-group">
                         <div class="label-row">
-                            <label>Minimum Selectivity Threshold <span class="info-icon"
-                                    data-tooltip="Only compounds with selectivity above this threshold will be taken into account in the optimization.">?</span></label>
+                            <span class="label-with-info"><label>Minimum Selectivity Threshold</label>
+                                <button type="button" class="info-icon" aria-label="About Minimum Selectivity Threshold"
+                                    data-tooltip="Only compounds with selectivity above this threshold will be taken into account in the optimization."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                             <input type="number" class="value-display-input" id="thresholdValue" value="0.5" step="0.1"
                                 min="0" max="2">
                         </div>
@@ -262,9 +263,9 @@
                     <div class="form-group" style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
                         <input type="checkbox" id="removeTargets" checked style="margin: 0;">
                         <label for="removeTargets" style="margin: 0; cursor: pointer;">Remove targets
-                            with low selectivity
-                            <span class="info-icon"
-                                data-tooltip="Determines if targets for which no drug has a selectivity above the threshold will be removed in addition to the compounds.">?</span></label>
+                            with low selectivity</label>
+                            <button type="button" class="info-icon" aria-label="About Remove targets with low selectivity"
+                                    data-tooltip="Determines if targets for which no drug has a selectivity above the threshold will be removed in addition to the compounds."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button>
                     </div>
                 </div>
 
@@ -285,25 +286,25 @@
         <!-- ═══════════════════════════════════════════════════════ -->
         <section class="step-section" id="step-2">
             <div class="card">
-                <h2 class="card-title" id="matrixTitle"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#settings"></use></svg></span> Building Selectivity Matrix</h2>
+                <h2 class="card-title" id="matrixTitle"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#settings"></use></svg></span> Building Selectivity Matrix</h2>
 
                 <div class="pipeline-steps" id="pipelineSteps">
                     <div class="pipeline-step" data-pipeline="1">
-                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#circle"></use></svg></span>
+                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#circle"></use></svg></span>
                         <div>
                             <div class="step-text">Searching for selective compounds</div>
                             <div class="step-detail" data-detail="1"></div>
                         </div>
                     </div>
                     <div class="pipeline-step" data-pipeline="2">
-                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#circle"></use></svg></span>
+                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#circle"></use></svg></span>
                         <div>
                             <div class="step-text">Getting price data</div>
                             <div class="step-detail" data-detail="2"></div>
                         </div>
                     </div>
                     <div class="pipeline-step" data-pipeline="3">
-                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#circle"></use></svg></span>
+                        <span class="step-icon" data-state="pending"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#circle"></use></svg></span>
                         <div>
                             <div class="step-text">Saving matrix</div>
                             <div class="step-detail" data-detail="3"></div>
@@ -331,7 +332,7 @@
         <!-- ═══════════════════════════════════════════════════════ -->
         <section class="step-section" id="step-3">
             <div class="card">
-                <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#settings"></use></svg></span> Configure NSGA-II Optimization</h2>
+                <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#settings"></use></svg></span> Configure NSGA-II Optimization</h2>
 
                 <!-- Dataset Summary -->
                 <div class="stats-row" id="datasetStats">
@@ -354,8 +355,9 @@
                     <!-- Weight Mean -->
                     <div class="form-group">
                         <div class="label-row">
-                            <label>Weight of Mean Selectivity <span class="info-icon"
-                                    data-tooltip="Determines how much the algorithm emphasizes the mean selectivity of the library opposed to the minimum selectivity. The default value, 0.5, weights mean and min selectivity equally.">?</span></label>
+                            <span class="label-with-info"><label>Weight of Mean Selectivity</label>
+                                <button type="button" class="info-icon" aria-label="About Weight of Mean Selectivity"
+                                    data-tooltip="Determines how much the algorithm emphasizes the mean selectivity of the library opposed to the minimum selectivity. The default value, 0.5, weights mean and min selectivity equally."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                             <input type="number" class="value-display-input" id="weightMeanValue" value="0.5" step="0.1"
                                 min="0" max="1">
                         </div>
@@ -370,8 +372,9 @@
                     <!-- Weight Min -->
                     <div class="form-group">
                         <div class="label-row">
-                            <label>Weight of Min Selectivity <span class="info-icon"
-                                    data-tooltip="Determines how much the algorithm emphasizes the minimum selectivity of the library opposed to the mean selectivity. The default value, 0.5, weights mean and min selectivity equally.">?</span></label>
+                            <span class="label-with-info"><label>Weight of Min Selectivity</label>
+                                <button type="button" class="info-icon" aria-label="About Weight of Min Selectivity"
+                                    data-tooltip="Determines how much the algorithm emphasizes the minimum selectivity of the library opposed to the mean selectivity. The default value, 0.5, weights mean and min selectivity equally."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                             <input type="number" class="value-display-input" id="weightMinValue" value="0.5" step="0.1"
                                 min="0" max="1">
                         </div>
@@ -399,8 +402,9 @@
                     <!-- Allowed Miss % -->
                     <div class="form-group">
                         <div class="label-row">
-                            <label>Max Percentage of Missing Targets<span class="info-icon"
-                                    data-tooltip="The maximum percentage of inputted targets that are allowed to have no active compounds in the final optimized library. The default value is 10 %, meaning that the final library has to have compounds for at least 90 % of the original targets.">?</span></label>
+                            <span class="label-with-info"><label>Max Percentage of Missing Targets</label>
+                                <button type="button" class="info-icon" aria-label="About Max Percentage of Missing Targets"
+                                    data-tooltip="The maximum percentage of inputted targets that are allowed to have no active compounds in the final optimized library. The default value is 10 %, meaning that the final library has to have compounds for at least 90 % of the original targets."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                             <div style="display: flex; align-items: center; gap: 4px;">
                                 <input type="number" class="value-display-input" id="allowedMissValue" value="10"
                                     step="1" min="0" max="20">
@@ -418,8 +422,9 @@
 
                     <!-- Ftol (Termination) -->
                     <div class="form-group">
-                        <label>F-Tolerance <span class="info-icon"
-                                data-tooltip="The minimum improvement in objective function values required to consider the Pareto front as still improving. Smaller values make the algorithm run longer by requiring finer improvements before stopping. The default value is 0.0025.">?</span></label>
+                        <span class="label-with-info"><label>F-Tolerance</label>
+                                <button type="button" class="info-icon" aria-label="About F-Tolerance"
+                                    data-tooltip="The minimum improvement in objective function values required to consider the Pareto front as still improving. Smaller values make the algorithm run longer by requiring finer improvements before stopping. The default value is 0.0025."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                         <input type="number" id="ftol" value="0.0025" min="0.0001" max="1.0" step="0.0001">
                     </div>
 
@@ -428,9 +433,9 @@
                         <div style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
                             <input type="checkbox" id="maxPriceToggle" style="margin: 0;">
                             <label for="maxPriceToggle" style="margin: 0; font-size: 0.9em; cursor: pointer;">Maximum
-                                Price Limit
-                                <span class="info-icon"
-                                    data-tooltip="When enabled, filters the Pareto front to only show solutions whose total library cost stays below the specified amount.">?</span></label>
+                                Price Limit</label>
+                            <button type="button" class="info-icon" aria-label="About Maximum Price Limit"
+                                    data-tooltip="When enabled, filters the Pareto front to only show solutions whose total library cost stays below the specified amount."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button>
                         </div>
                         <div id="maxPriceInputContainer" style="display: none; margin-top: 10px;">
                             <div style="display: flex; align-items: center; gap: 8px;">
@@ -449,9 +454,9 @@
                             style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
                             <input type="checkbox" id="advancedSettingsToggle" style="margin: 0;">
                             <label for="advancedSettingsToggle"
-                                style="margin: 0; font-size: 0.9em; cursor: pointer;">Advanced Settings
-                                <span class="info-icon"
-                                    data-tooltip="Toggle to show advanced evolutionary algorithm settings.">?</span></label>
+                                style="margin: 0; font-size: 0.9em; cursor: pointer;">Advanced Settings</label>
+                            <button type="button" class="info-icon" aria-label="About Advanced Settings"
+                                    data-tooltip="Toggle to show advanced evolutionary algorithm settings."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button>
                         </div>
 
                         <div id="advancedSettingsContainer"
@@ -459,30 +464,34 @@
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
                                 <!-- Population Size -->
                                 <div class="form-group" style="margin-bottom: 0;">
-                                    <label>Population Size <span class="info-icon"
-                                            data-tooltip="The number of candidate libraries evaluated in each generation. Larger populations explore more of the search space but are slower to evaluate. The default value is 100.">?</span></label>
+                                    <span class="label-with-info"><label>Population Size</label>
+                                <button type="button" class="info-icon" aria-label="About Population Size"
+                                    data-tooltip="The number of candidate libraries evaluated in each generation. Larger populations explore more of the search space but are slower to evaluate. The default value is 100."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                                     <input type="number" id="popSize" value="100" min="10" max="500" step="10">
                                 </div>
 
                                 <!-- Mutation Multiplier -->
                                 <div class="form-group" style="margin-bottom: 0;">
-                                    <label>Mutation Multiplier <span class="info-icon"
-                                            data-tooltip="Scales the rate of genetic mutation during optimization. Higher values increase exploration but might disrupt good solutions. The default value is 1.0">?</span></label>
+                                    <span class="label-with-info"><label>Mutation Multiplier</label>
+                                <button type="button" class="info-icon" aria-label="About Mutation Multiplier"
+                                    data-tooltip="Scales the rate of genetic mutation during optimization. Higher values increase exploration but might disrupt good solutions. The default value is 1.0"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                                     <input type="number" id="mutationMultiplier" value="1.0" min="0.1" max="20"
                                         step="0.1">
                                 </div>
 
                                 <!-- Max Generations -->
                                 <div class="form-group" style="margin-bottom: 0;">
-                                    <label>Max Generations <span class="info-icon"
-                                            data-tooltip="The maximum number of evolutionary cycles the algorithm will run before terminating. The algorithm will stop before that if the solutions don't improve from generation to generation. The default value is 1000. Increasing this will increase the optimization time, but will likely improve results. Increasing is recommended for larger target sets, where convergence can be slower.">?</span></label>
+                                    <span class="label-with-info"><label>Max Generations</label>
+                                <button type="button" class="info-icon" aria-label="About Max Generations"
+                                    data-tooltip="The maximum number of evolutionary cycles the algorithm will run before terminating. The algorithm will stop before that if the solutions don't improve from generation to generation. The default value is 1000. Increasing this will increase the optimization time, but will likely improve results. Increasing is recommended for larger target sets, where convergence can be slower."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                                     <input type="number" id="maxGen" value="1000" min="10" max="5000" step="10">
                                 </div>
 
                                 <!-- Period (Termination) -->
                                 <div class="form-group" style="margin-bottom: 0;">
-                                    <label>Termination Period <span class="info-icon"
-                                            data-tooltip="The number of consecutive generations over which the algorithm checks for improvement. If the Pareto front does not improve by more than F-Tolerance over this many generations, optimization stops early. The default value is 30.">?</span></label>
+                                    <span class="label-with-info"><label>Termination Period</label>
+                                <button type="button" class="info-icon" aria-label="About Termination Period"
+                                    data-tooltip="The number of consecutive generations over which the algorithm checks for improvement. If the Pareto front does not improve by more than F-Tolerance over this many generations, optimization stops early. The default value is 30."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button></span>
                                     <input type="number" id="termPeriod" value="30" min="5" max="500" step="5">
                                 </div>
                             </div>
@@ -492,9 +501,8 @@
 
                 <div id="historyCard"
                     style="display: none; margin-top: 2rem; background: var(--bg-card); border-radius: var(--radius-md); padding: 1rem 1rem 0.5rem 1rem; border: 1px solid var(--border-light);">
-                    <h3 style="margin-bottom: 1rem; font-size: 1.1rem; color: #fff;">Optimization Progress History <span
-                            class="info-icon"
-                            data-tooltip="Tracks how the optimization objectives evolve over generations. The top plot shows the best selectivity score found so far (higher is better), and the bottom plot shows the lowest cost found so far (lower is better). Flattening curves indicate the algorithm is converging on an optimal trade-off.">?</span>
+                    <h3 style="margin-bottom: 1rem; font-size: 1.1rem; color: #fff;">Optimization Progress History <button type="button" class="info-icon" aria-label="About Optimization Progress History"
+                                    data-tooltip="Tracks how the optimization objectives evolve over generations. The green plot shows the best selectivity score found so far (higher is better), and the purple plot shows the lowest cost found so far (lower is better). Flattening curves indicate the algorithm is converging on an optimal trade-off."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button>
                     </h3>
                     <div class="chart-container" id="historyChart" style="height: 350px;"></div>
                     <div class="opt-status-indicator" id="optStatusIndicator"
@@ -508,7 +516,7 @@
 
                 <div class="btn-row optimization-actions" style="margin-top: 0;">
                     <div id="optCompleteBanner" class="opt-complete-inline" style="display: none;">
-                        <span class="opt-complete-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg></span>
+                        <span class="opt-complete-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#check"></use></svg></span>
                         <span class="opt-complete-text" id="optCompleteText">Optimization Complete</span>
                     </div>
                     <div class="optimization-buttons">
@@ -517,7 +525,7 @@
                             <span>Start Over</span>
                         </button>
                         <button class="btn btn-secondary" id="runAgainBtn" style="display: none;">
-                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#refresh"></use></svg></span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#refresh"></use></svg></span>
                             <span>Run Again</span>
                         </button>
                         <button class="btn btn-secondary" id="seeResultsBtn" style="display: none;">
@@ -526,11 +534,11 @@
                         </button>
                         <button class="btn btn-primary" id="runOptBtn">
                             <span>Run Optimization</span>
-                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#play"></use></svg></span>
                         </button>
                         <button class="btn btn-danger" id="stopOptBtn" style="display: none;">
                             <span id="stopOptText">Stop Optimization</span>
-                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#stop"></use></svg></span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#stop"></use></svg></span>
                         </button>
                     </div>
                 </div>
@@ -549,22 +557,22 @@
 
                 <!-- Pareto Front Chart -->
                 <div class="card plot-card">
-                    <h2 class="card-title" style="margin-bottom: 0.25rem;"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-line"></use></svg></span> Pareto Front <span class="info-icon"
-                            data-tooltip="Displays the trade-off between maximizing selectivity and minimizing cost. Each point represents an optimized library generated during the run. On the y-axis is the total cost of the library, and on the x-axis the selectivity score of the library, which is a weighted sum of the mean and minimum selectivity of the library. Click a point on the front to see its statistics.">?</span>
+                    <h2 class="card-title" style="margin-bottom: 0.25rem;"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#chart-line"></use></svg></span> Pareto Front <button type="button" class="info-icon" aria-label="About Pareto Front"
+                                    data-tooltip="Displays the trade-off between maximizing selectivity and minimizing cost. Each point represents an optimized library generated during the run. On the y-axis is the total cost of the library, and on the x-axis the selectivity score of the library, which is a weighted sum of the mean and minimum selectivity of the library. Click a point on the front to see its statistics."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button>
                     </h2>
                     <p
                         style="text-align: center; color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; margin: 0 0 0.3rem; opacity: 0.7;">
-                        <span style="margin-right: 0.3rem;"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#pointer"></use></svg></span>Click a Solution to Select It <span
+                        <span style="margin-right: 0.3rem;"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#pointer"></use></svg></span>Click a Solution to Select It <span
                             style="margin: 0 0.5rem; opacity: 0.5;">•</span> <span
-                            style="margin-right: 0.3rem;"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#zoom"></use></svg></span>Click and drag to zoom (double-click to reset)
+                            style="margin-right: 0.3rem;"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#zoom"></use></svg></span>Click and drag to zoom (double-click to reset)
                     </p>
                     <div class="chart-container" id="paretoChart" style="height: 420px;"></div>
                 </div>
 
                 <!-- Quality Score + Comparison -->
                 <div class="card">
-                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-bar"></use></svg></span> Library Comparison <span class="info-icon"
-                            data-tooltip="Compares the selected optimized library with the original compound pool across key metrics, including total cost, selectivity, target coverage, and compound count, and lists the compounds included in the selected solution.">?</span>
+                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#chart-bar"></use></svg></span> Library Comparison <button type="button" class="info-icon" aria-label="About Library Comparison"
+                                    data-tooltip="Compares the selected optimized library with the original compound pool across key metrics, including total cost, selectivity, target coverage, and compound count, and lists the compounds included in the selected solution."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button>
                     </h2>
 
                     <div style="display: flex; gap: 2rem; align-items: flex-start; flex-wrap: wrap;">
@@ -609,8 +617,8 @@
 
                 <!-- Heatmap -->
                 <div class="card plot-card">
-                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg></span> Selectivity Heatmap <span class="info-icon"
-                            data-tooltip="Visualizes the selectivity score for each target across the chosen library. Brighter colors indicate higher selectivity for that specific target.">?</span>
+                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#grid"></use></svg></span> Selectivity Heatmap <button type="button" class="info-icon" aria-label="About Selectivity Heatmap"
+                                    data-tooltip="Visualizes the selectivity score for each target across the chosen library. Brighter colors indicate higher selectivity for that specific target."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button>
                     </h2>
                     <!-- Main Heatmap Grid: Target Slider on Top-Right, Drug Slider on Left, Heatmap Chart on Right -->
                     <div style="display: grid; grid-template-columns: auto 1fr; gap: 0 14px; margin-top: 1.75rem; position: relative;">
@@ -676,9 +684,8 @@
 
                 <!-- Distribution -->
                 <div class="card plot-card">
-                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-bar"></use></svg></span> Target Selectivity Distribution <span
-                            class="info-icon"
-                            data-tooltip="Shows the frequency distribution of selectivity scores across all targets. A distribution shifted to the right indicates the library covers many targets with high selectivity.">?</span>
+                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#chart-bar"></use></svg></span> Target Selectivity Distribution <button type="button" class="info-icon" aria-label="About Target Selectivity Distribution"
+                                    data-tooltip="Shows the maximum, median and minimum selectivity achieved for every target in the optimized library. Hover over the bars to see specific values."><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#info"></use></svg></button>
                     </h2>
                     <div class="chart-container" id="distributionChart" style="height: 420px; margin-top: 1.75rem;"></div>
 
@@ -706,14 +713,14 @@
 
                 <!-- Downloads -->
                 <div class="card">
-                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#download"></use></svg></span> Download Results</h2>
+                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#download"></use></svg></span> Download Results</h2>
                     <div class="download-row">
                         <a class="btn btn-primary" href="/api/download/library" id="downloadLibBtn">
-                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#file"></use></svg></span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#file"></use></svg></span>
                             <span>Optimized Library (.xlsx)</span>
                         </a>
                         <a class="btn btn-secondary" href="/api/download/matrix" id="downloadMatBtn">
-                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#file"></use></svg></span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#file"></use></svg></span>
                             <span>Original Selectivity Matrix (.xlsx)</span>
                         </a>
                     </div>
@@ -723,7 +730,7 @@
                             <span>Start Over</span>
                         </button>
                         <button class="btn btn-secondary" id="backToStep3Btn">
-                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#refresh"></use></svg></span>
+                            <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#refresh"></use></svg></span>
                             <span>Re-configure & Run Again</span>
                         </button>
                     </div>
@@ -760,7 +767,7 @@
     </footer>
 
     <script src="/static/navigation.js?v=1.0"></script>
-    <script defer src="/static/app.js?v=7.13"></script>
+    <script defer src="/static/app.js?v=7.16"></script>
     {% if public_mode %}<script defer src="/static/public.js?v=4"></script>{% endif %}
 
 </body>

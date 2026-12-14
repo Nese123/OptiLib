@@ -1600,37 +1600,67 @@ input[type="number"]:focus {
 }
 
 /* ─── Tooltip Info Icon ─── */
+/* A 24px hit area around a 16px icon; the tooltip itself is positioned by
+   setupInfoTooltips() in app.js so it stays inside the viewport. */
 .info-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 14px;
-    height: 14px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    margin: -4px 0 -4px 0.15rem;
+    border: none;
     border-radius: 50%;
-    background: rgba(132, 94, 247, 0.2);
+    background: transparent;
     color: var(--accent-teal);
-    font-size: 10px;
-    font-weight: 700;
-    font-family: 'Inter', sans-serif;
+    font: inherit;
     cursor: help;
-    margin-left: 0.4rem;
-    position: relative;
     vertical-align: middle;
+    flex-shrink: 0;
+    transition: background 0.15s ease;
 }
 
-.info-icon:hover::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    bottom: 160%;
-    left: 50%;
-    transform: translateX(-50%);
+.info-icon .ui-icon {
+    width: 16px;
+    height: 16px;
+    vertical-align: 0;
+}
+
+.info-icon:hover,
+.info-icon[data-open] {
+    background: rgba(18, 243, 185, 0.14);
+}
+
+.info-icon:focus-visible {
+    outline: 2px solid var(--accent-teal);
+    outline-offset: 1px;
+}
+
+/* Keeps an info button next to its label without nesting it inside. */
+.label-with-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    margin-bottom: 0.5rem;
+}
+
+.form-group .label-with-info label {
+    margin-bottom: 0;
+}
+
+.info-tooltip {
+    position: fixed;
+    top: 0;
+    left: 0;
     width: max-content;
-    max-width: 260px;
+    max-width: min(260px, calc(100vw - 16px));
     background: var(--bg-primary);
     color: var(--text-primary);
     padding: 0.6rem 0.8rem;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-card);
+    font-family: 'Inter', sans-serif;
     font-size: 0.75rem;
     font-weight: 400;
     line-height: 1.5;
@@ -1638,7 +1668,10 @@ input[type="number"]:focus {
     white-space: pre-wrap;
     box-shadow: var(--shadow-card);
     z-index: 1000;
-    pointer-events: none;
+}
+
+.info-tooltip[hidden] {
+    display: none;
 }
 
 @keyframes ripple {
@@ -3731,13 +3764,6 @@ input[type="range"]::-moz-range-thumb {
         gap: 0.75rem;
     }
 
-    /* Tooltips reposition for mobile */
-    .info-icon:hover::after {
-        left: auto;
-        right: 0;
-        transform: none;
-        max-width: 200px;
-    }
 }
 
 @media (max-width: 480px) {

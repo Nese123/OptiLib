@@ -277,7 +277,8 @@ def _start_computation(s, target, args, kind, max_gen=0):
         s["opt_results"].update(make_session_state()["opt_results"])
         if kind == "optimization":
             optimization.update(status="running", generation=0, max_gen=max_gen,
-                                error="", stop_requested=False, history=[])
+                                error="", stop_requested=False, history=[],
+                                started_at=time.time())
         else:
             s.dataset_revision += 1
             s["dataset"]["ready"] = False
@@ -1727,7 +1728,10 @@ def optimization_status():
         if requested_run is not None and requested_run != s.run_revision:
             since = -1
         start = bisect_right(history, since, key=lambda row: row["generation"])
-        return {**opt_st, "run_revision": s.run_revision,
+        started_at = opt_st.get("started_at")
+        elapsed = (max(0.0, time.time() - started_at)
+                   if opt_st["status"] == "running" and started_at else None)
+        return {**opt_st, "run_revision": s.run_revision, "elapsed_seconds": elapsed,
                 "history": [dict(row) for row in history[start:]]}
 
 

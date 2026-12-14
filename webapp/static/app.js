@@ -29,7 +29,7 @@ window.fetch = function(url, options = {}) {
 // ─── Icons ───
 // Markup for one decorative icon from the shared sprite (static/icons.svg).
 function svgIcon(name) {
-    return `<svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#${name}"></use></svg>`;
+    return `<svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#${name}"></use></svg>`;
 }
 
 // ─── State ───
@@ -163,6 +163,7 @@ const $$ = (sel) => document.querySelectorAll(sel);
 
 // Restore state on page load
 window.addEventListener('DOMContentLoaded', async () => {
+    setupInfoTooltips();
     setupModeSwitcher();
     setupPriceUpload();
     setupOptSettings();
@@ -339,7 +340,7 @@ function setupModeSwitcher() {
         if (mode === 'target') {
             modeTargetBtn.classList.add('active');
             modeAffinityBtn.classList.remove('active');
-            if (step1Title) step1Title.innerHTML = '<span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#folder"></use></svg></span> Upload Target List';
+            if (step1Title) step1Title.innerHTML = '<span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#folder"></use></svg></span> Upload Target List';
             if (dropZoneText) dropZoneText.textContent = 'Drag & drop your target files here, or click to browse';
             if (dropZoneHint) dropZoneHint.textContent = 'CSV or Excel (.xlsx) with a "Target" column · Accepts target names, ChEMBL IDs, Gene Symbols, or UniProt Accessions';
             if (exampleDownloadBtn) exampleDownloadBtn.href = '/static/example_targets.xlsx';
@@ -350,7 +351,7 @@ function setupModeSwitcher() {
         } else {
             modeAffinityBtn.classList.add('active');
             modeTargetBtn.classList.remove('active');
-            if (step1Title) step1Title.innerHTML = '<span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#folder"></use></svg></span> Upload Predefined Affinity Data';
+            if (step1Title) step1Title.innerHTML = '<span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#folder"></use></svg></span> Upload Predefined Affinity Data';
             if (dropZoneText) dropZoneText.textContent = 'Drag & drop your custom affinity data files here, or click to browse';
             if (dropZoneHint) dropZoneHint.textContent = 'CSV or Excel (.xlsx) with "Compound", "Target", and "Affinity" (pKd, higher value means better affinity) columns · Accepts compound names, ChEMBL IDs, SMILES Strings, and InChIKeys for compound IDs & target names, ChEMBL IDs, Gene Symbols and UniProt Accessions for target IDs';
             if (exampleDownloadBtn) exampleDownloadBtn.href = '/static/example_affinity.xlsx';
@@ -1979,6 +1980,102 @@ function restoreOptSettings() {
     }
 }
 
+// Info buttons show their data-tooltip text on mouse hover, keyboard focus or
+// tap. Each tooltip lives at the end of <body> so no card or chart can clip it,
+// and is placed above its button unless there is more room below.
+function setupInfoTooltips() {
+    const GAP = 8;
+    const EDGE = 8;
+    let open = null; // { button, tip, pinned }
+    let hideTimer = null;
+
+    function place(button, tip) {
+        const anchor = button.getBoundingClientRect();
+        const width = tip.offsetWidth;
+        const height = tip.offsetHeight;
+        const viewportWidth = document.documentElement.clientWidth;
+        const viewportHeight = document.documentElement.clientHeight;
+        let top = anchor.top - height - GAP;
+        if (top < EDGE && anchor.bottom + GAP + height <= viewportHeight - EDGE) {
+            top = anchor.bottom + GAP;
+        }
+        let left = anchor.left + anchor.width / 2 - width / 2;
+        left = Math.min(Math.max(left, EDGE), Math.max(EDGE, viewportWidth - width - EDGE));
+        tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(Math.max(top, EDGE))}px)`;
+    }
+
+    function hide() {
+        clearTimeout(hideTimer);
+        if (!open) return;
+        open.tip.hidden = true;
+        delete open.button.dataset.open;
+        open = null;
+    }
+
+    function show(button, tip, pinned) {
+        clearTimeout(hideTimer);
+        if (open && open.button !== button) hide();
+        tip.hidden = false;
+        button.dataset.open = '';
+        open = { button, tip, pinned: pinned || (open?.button === button && open.pinned) };
+        place(button, tip);
+    }
+
+    function hideSoon() {
+        clearTimeout(hideTimer);
+        // A short delay lets the pointer move from the button onto the tooltip.
+        hideTimer = setTimeout(() => {
+            if (open && !open.pinned) hide();
+        }, 120);
+    }
+
+    $$('.info-icon').forEach((button, index) => {
+        const text = button.dataset.tooltip;
+        if (!text) return;
+        const tip = document.createElement('div');
+        tip.className = 'info-tooltip';
+        tip.id = `infoTooltip${index}`;
+        tip.setAttribute('role', 'tooltip');
+        tip.textContent = text;
+        tip.hidden = true;
+        document.body.appendChild(tip);
+        button.setAttribute('aria-describedby', tip.id);
+
+        button.addEventListener('pointerenter', (e) => {
+            if (e.pointerType === 'mouse') show(button, tip, false);
+        });
+        button.addEventListener('pointerleave', (e) => {
+            if (e.pointerType === 'mouse') hideSoon();
+        });
+        tip.addEventListener('pointerenter', () => clearTimeout(hideTimer));
+        tip.addEventListener('pointerleave', hideSoon);
+        button.addEventListener('focus', () => {
+            if (button.matches(':focus-visible')) show(button, tip, false);
+        });
+        button.addEventListener('blur', () => {
+            if (open?.button === button) hide();
+        });
+        button.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (open?.button === button && open.pinned) hide();
+            else show(button, tip, true);
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && open) hide();
+    });
+    document.addEventListener('pointerdown', (e) => {
+        if (open && !open.button.contains(e.target) && !open.tip.contains(e.target)) hide();
+    });
+    const reposition = () => {
+        if (open) place(open.button, open.tip);
+    };
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, { capture: true, passive: true });
+}
+
 function setupOptSettings() {
     restoreOptSettings();
 
@@ -2221,7 +2318,8 @@ runOptBtn.addEventListener('click', async () => {
     }
 });
 
-// startedAt is null when the start time is unknown (a run resumed after a page reload).
+// startedAt is null when the start time is unknown (a run resumed after a page reload);
+// it is then rebuilt from the server-reported elapsed_seconds.
 function startOptPolling(maxGen = 0, startedAt = null) {
     if (optPollTimer) optPollTimer.cancel();
     let runRevision = null;
@@ -2237,6 +2335,10 @@ function startOptPolling(maxGen = 0, startedAt = null) {
         }
 
         // Update status indicator
+        if (startedAt === null && typeof data.elapsed_seconds === 'number') {
+            startedAt = Date.now() - data.elapsed_seconds * 1000;
+        }
+
         if (data.status === 'running') {
             optStatusIndicator.style.visibility = 'visible';
             const currentGen = (data.generation || 0).toLocaleString();

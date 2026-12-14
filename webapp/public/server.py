@@ -447,6 +447,8 @@ def create_app(policy=None):
                 since=-1
             data['history']=[row for row in data['history'] if row['generation']>since]
             data.update(status='running' if job['status'] in ('reserved','running','stopping') else 'complete' if job['status']=='complete' else 'error',run_revision=revision,error=job['error'] or '',stop_requested=job['status']=='stopping')
+            if data['status']=='running':
+                data['elapsed_seconds']=max(0.0,time.time()-(job['started'] or job['created']))
         return data
 
     @app.get('/api/dataset-info')
