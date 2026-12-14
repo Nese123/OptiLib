@@ -1499,7 +1499,7 @@ buildMatrixBtn.addEventListener('click', async () => {
 
             resetOptSettingsToDefault();
             goToStep(2);
-            startPipelinePolling(Date.now());
+            startPipelinePolling();
         } catch (err) {
             showError(uploadError, `Network error: ${err.message}`);
             buildMatrixBtn.disabled = false;
@@ -1530,7 +1530,7 @@ buildMatrixBtn.addEventListener('click', async () => {
 
         resetOptSettingsToDefault();
         goToStep(2);
-        startPipelinePolling(Date.now());
+        startPipelinePolling();
 
     } catch (err) {
         showError(uploadError, `Network error: ${err.message}`);
@@ -1597,13 +1597,9 @@ function formatElapsed(ms) {
     return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
 }
 
-// When the current matrix build started, or null if unknown (e.g. after a page reload).
-let pipelineStartedAt = null;
-
-function startPipelinePolling(startedAt = null) {
+function startPipelinePolling() {
     if (pipelinePollTimer) pipelinePollTimer.cancel();
     resetPipelineUI();
-    pipelineStartedAt = startedAt;
     pipelinePollTimer = createPoller('/api/pipeline-status', 2000, data => {
         updatePipelineUI(data);
         if (data.status === 'complete' || data.status === 'error') {
@@ -1644,7 +1640,6 @@ function resetPipelineUI() {
 
     // Clear detail texts
     $$('[data-detail]').forEach((d) => d.textContent = '');
-    $('#pipelineElapsed').textContent = '';
 }
 
 function updatePipelineUI(data) {
@@ -1714,15 +1709,6 @@ function updatePipelineUI(data) {
 
     if (data.status === 'error') {
         showError($('#pipelineError'), data.error || 'Pipeline failed');
-    }
-
-    const elapsed = $('#pipelineElapsed');
-    if (pipelineStartedAt === null) {
-        elapsed.textContent = '';
-    } else if (data.status === 'complete') {
-        elapsed.textContent = `Finished in ${formatElapsed(Date.now() - pipelineStartedAt)}`;
-    } else if (data.status !== 'error') {
-        elapsed.textContent = `Elapsed ${formatElapsed(Date.now() - pipelineStartedAt)}`;
     }
 }
 

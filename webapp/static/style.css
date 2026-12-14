@@ -34,7 +34,7 @@
 :root {
     --bg-primary: #070712;
     --bg-secondary: #0f0f1d;
-    --bg-card: rgba(18, 18, 30, 0.55);
+    --bg-card: rgba(24, 24, 40, 0.7);
     --bg-card-hover: rgba(28, 28, 45, 0.65);
     --border-card: rgba(130, 130, 255, 0.15);
     --border-active: rgba(130, 200, 255, 0.4);
@@ -201,7 +201,7 @@ textarea {
 
 /* ─── Cards ─── */
 .card {
-    background: rgba(18, 18, 30, 0.85);
+    background: rgba(24, 24, 40, 0.9);
     border: 1px solid var(--border-card);
     border-radius: var(--radius-lg);
     padding: 2.5rem;
@@ -240,7 +240,7 @@ textarea {
     text-align: center;
     cursor: pointer;
     transition: border-color var(--transition-fast), background var(--transition-fast);
-    background: rgba(56, 217, 169, 0.02);
+    background: rgba(0, 0, 0, 0.15);
     position: relative;
     overflow: hidden;
 }
@@ -600,14 +600,6 @@ input[type="number"]:focus {
     justify-content: flex-end;
     flex-wrap: wrap;
     gap: 0.75rem;
-}
-
-.pipeline-elapsed {
-    min-height: 1.2em;
-    margin: 0.75rem 0 0;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
 }
 
 .btn-icon {
@@ -3345,14 +3337,9 @@ input[type="range"]::-moz-range-thumb {
 
 .step-indicator {
     padding: 1.5rem 1rem 3.25rem;
-    background: rgba(15, 15, 29, 0.65);
+    background: rgba(24, 24, 40, 0.9);
     border: 1px solid var(--border-card);
     border-radius: var(--radius-md);
-    transition: border-color var(--transition-fast);
-}
-
-.step-indicator:hover {
-    border-color: var(--border-active);
 }
 
 .step-label {
@@ -3981,7 +3968,7 @@ input[type="range"]::-moz-range-thumb {
     margin-top: 1.25rem;
     padding: 1rem 1.25rem;
     max-width: 760px;
-    background: rgba(15, 15, 29, 0.65);
+    background: rgba(24, 24, 40, 0.9);
     border: 1px solid var(--border-card);
     border-radius: var(--radius-md);
 }
