@@ -259,6 +259,39 @@ class ExampleResultTests(unittest.TestCase):
             row = db.execute('SELECT * FROM sessions WHERE sid=?', (first_sid,)).fetchone()
         self.assertEqual(self.runtime.ttl(row), self.policy.ttl)
 
+    def test_packaged_example_seeds_a_new_server_without_replacing_its_own_build(self):
+        self.dataset()
+        self.perform(self.client.post('/api/run', json={'pop_size': 5, 'max_gen': 10, 'allowed_miss_pct': 0}))
+        expected = self.client.get('/api/pareto-data').json
+        self.runtime.export_example(self.sid)
+        seed = self.runtime.pack_example(Path(self.tmp.name) / 'seed.tar.xz')
+
+        # A new server with an empty runtime gets a working example from the seed.
+        fresh_policy = Policy(Path(self.tmp.name) / 'fresh')
+        fresh_policy.free_bytes = 1
+        fresh = app_for(fresh_policy, csrf=False)
+        fresh_runtime = fresh.extensions['runtime']
+        fresh_runtime.heartbeat(True)
+        self.assertFalse(fresh_runtime.has_example())
+        self.assertTrue(fresh_runtime.install_example_seed(seed))
+        self.assertFalse(fresh_runtime.install_example_seed(seed))
+        visitor = fresh.test_client()
+        visitor.get('/optimize')
+        self.assertEqual(visitor.post('/example').status_code, 302)
+        self.assertEqual(visitor.get('/api/pareto-data').json['points'], expected['points'])
+
+        # A changed seed replaces an example that came from an older seed ...
+        older = (fresh_runtime.example_root / '.seed')
+        older.write_text('older seed')
+        self.assertTrue(fresh_runtime.install_example_seed(seed))
+        self.assertNotEqual(older.read_text(), 'older seed')
+
+        # ... but never one built on the server with the script.
+        self.runtime.export_example(self.sid, fresh_policy.root)
+        self.assertFalse(fresh_runtime.install_example_seed(seed))
+        self.assertFalse((fresh_runtime.example_root / '.seed').exists())
+        self.assertFalse(fresh_runtime.install_example_seed(Path(self.tmp.name) / 'missing.tar.xz'))
+
 
 if __name__ == '__main__':
     unittest.main()

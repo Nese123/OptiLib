@@ -198,9 +198,9 @@ def create_app(policy=None):
             return 'complete','Selectivity matrix: ready',f"{int(info.get('num_drugs') or 0):,} compounds × {int(info.get('num_targets') or 0):,} targets. Open the session to run the optimization."
         return 'error',f'{name}: stopped',job['error'] or 'The computation did not finish.'
 
-    def link_page(status,title,detail,*,action=None,button=None,code=200,heading='Your OptiLib results'):
+    def link_page(status,title,detail,*,action=None,button=None,code=200,heading='Your OptiLib results',note=True):
         return render_template('session_link.html',status=status,title=title,detail=detail,action=action,
-                               button=button,heading=heading,retention_days=retention_days),code
+                               button=button,heading=heading,retention_days=retention_days,note=note),code
 
     def linked_session(token):
         try:
@@ -238,9 +238,8 @@ def create_app(policy=None):
         if not runtime.has_example():
             return link_page('expired','The example result is not available','The example has not been built on this server yet.',code=404,heading='Example results')
         return link_page('complete','Example: optimized library for the example target list',
-                         'Opens a real, fully interactive OptiLib result computed from the 40 targets in example_targets.xlsx, in a new session of your own. '
-                         'Your current session is not deleted: return to it with its results link.',
-                         action=request.path,button='Open example results',heading='Example results')
+                         'Opens a real, fully interactive OptiLib result computed from the 40 targets in example_targets.xlsx, in a new session of your own.',
+                         action=request.path,button='Open example results',heading='Example results',note=False)
 
     @app.post('/example')
     @limiter.limit('10 per minute')

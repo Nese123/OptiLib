@@ -8,7 +8,7 @@
         content="NSGA-II Drug Library Optimization - Upload disease targets, build selectivity matrices, and optimize compound libraries interactively.">
     <title>OptiLib - Optimization Tool</title>
     <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=2.9">
+    <link rel="stylesheet" href="/static/style.css?v=3.4">
     <script defer src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8"></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -179,12 +179,14 @@
                 </div>
 
                 <!-- Secondary Upload: Custom Compound Prices (Optional) -->
-                <div class="secondary-upload-card" id="priceUploadCard">
-                    <div class="secondary-upload-header">
+                <details class="secondary-upload-card" id="priceUploadCard">
+                    <summary class="secondary-upload-header">
                         <span class="secondary-upload-title">
                             <span><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#price"></use></svg></span> Custom Compound Prices (Optional)
                         </span>
-                    </div>
+                        <span class="secondary-upload-toggle" aria-hidden="true"></span>
+                    </summary>
+                    <div class="secondary-upload-body">
                     <div class="price-drop-zone" id="priceDropZone">
                         <div class="price-drop-text">Drag & drop custom price files, or click to browse</div>
                         <div class="price-drop-hint">CSV or Excel (.xlsx) with "Compound" and "Price" (USD/mg) column
@@ -238,7 +240,8 @@
                         <div class="target-list" id="priceCompoundList"
                             style="margin-top: 0; margin-bottom: 0; max-height: 120px;"></div>
                     </div>
-                </div>
+                    </div>
+                </details>
 
                 <!-- Selectivity Threshold -->
                 <div class="threshold-control" id="thresholdControl" style="display: none; margin-top: 1.5rem;">
@@ -258,7 +261,7 @@
                     </div>
                     <div class="form-group" style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
                         <input type="checkbox" id="removeTargets" checked style="margin: 0;">
-                        <label for="removeTargets" style="margin: 0; font-size: 0.9em; cursor: pointer;">Remove targets
+                        <label for="removeTargets" style="margin: 0; cursor: pointer;">Remove targets
                             with low selectivity
                             <span class="info-icon"
                                 data-tooltip="Determines if targets for which no drug has a selectivity above the threshold will be removed in addition to the compounds.">?</span></label>
@@ -545,12 +548,12 @@
             <div class="results-grid">
 
                 <!-- Pareto Front Chart -->
-                <div class="card">
-                    <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-line"></use></svg></span> Pareto Front <span class="info-icon"
+                <div class="card plot-card">
+                    <h2 class="card-title" style="margin-bottom: 0.25rem;"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-line"></use></svg></span> Pareto Front <span class="info-icon"
                             data-tooltip="Displays the trade-off between maximizing selectivity and minimizing cost. Each point represents an optimized library generated during the run. On the y-axis is the total cost of the library, and on the x-axis the selectivity score of the library, which is a weighted sum of the mean and minimum selectivity of the library. Click a point on the front to see its statistics.">?</span>
                     </h2>
                     <p
-                        style="text-align: center; color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 0.5rem; opacity: 0.7;">
+                        style="text-align: center; color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; margin: 0 0 0.3rem; opacity: 0.7;">
                         <span style="margin-right: 0.3rem;"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#pointer"></use></svg></span>Click a Solution to Select It <span
                             style="margin: 0 0.5rem; opacity: 0.5;">•</span> <span
                             style="margin-right: 0.3rem;"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#zoom"></use></svg></span>Click and drag to zoom (double-click to reset)
@@ -605,15 +608,15 @@
                 </div>
 
                 <!-- Heatmap -->
-                <div class="card">
+                <div class="card plot-card">
                     <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg></span> Selectivity Heatmap <span class="info-icon"
                             data-tooltip="Visualizes the selectivity score for each target across the chosen library. Brighter colors indicate higher selectivity for that specific target.">?</span>
                     </h2>
                     <!-- Main Heatmap Grid: Target Slider on Top-Right, Drug Slider on Left, Heatmap Chart on Right -->
-                    <div style="display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; position: relative;">
+                    <div style="display: grid; grid-template-columns: auto 1fr; gap: 0 14px; margin-top: 1.75rem; position: relative;">
                         <!-- 40-Target Window Slider (Heatmap) - Row 1, Col 2 -->
                         <div id="heatmapTargetSliderWrapper"
-                            style="grid-column: 2; grid-row: 1; display: none; padding: 10px 16px; background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-card); border-radius: var(--radius-md);">
+                            style="grid-column: 2; grid-row: 1; display: none; margin-bottom: 12px; padding: 10px 16px; background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-card); border-radius: var(--radius-md);">
                             <div
                                 style="margin-bottom: 6px; font-size: 0.7rem; color: var(--text-secondary); font-weight: 500; letter-spacing: 0.5px;">
                                 Targets <strong id="heatmapTargetSliderRangeText"
@@ -672,12 +675,12 @@
                 </div>
 
                 <!-- Distribution -->
-                <div class="card">
+                <div class="card plot-card">
                     <h2 class="card-title"><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#chart-bar"></use></svg></span> Target Selectivity Distribution <span
                             class="info-icon"
                             data-tooltip="Shows the frequency distribution of selectivity scores across all targets. A distribution shifted to the right indicates the library covers many targets with high selectivity.">?</span>
                     </h2>
-                    <div class="chart-container" id="distributionChart" style="height: 420px;"></div>
+                    <div class="chart-container" id="distributionChart" style="height: 420px; margin-top: 1.75rem;"></div>
 
                     <!-- 40-Target Window Slider (Distribution) -->
                     <div id="distributionSliderWrapper"
@@ -757,7 +760,7 @@
     </footer>
 
     <script src="/static/navigation.js?v=1.0"></script>
-    <script defer src="/static/app.js?v=7.12"></script>
+    <script defer src="/static/app.js?v=7.13"></script>
     {% if public_mode %}<script defer src="/static/public.js?v=4"></script>{% endif %}
 
 </body>

@@ -1,8 +1,10 @@
 """Transactional admission, ownership and publication for disposable workers."""
+import hashlib
 import json
 import os
 import shutil
 import sqlite3
+import tarfile
 import time
 import uuid
 from contextlib import contextmanager
@@ -11,6 +13,26 @@ from pathlib import Path
 from .config import GiB
 
 ACTIVE = ('reserved', 'running', 'stopping')
+# Prebuilt example result shipped with the code, so a new server has one
+# without running scripts/build_example_results.py first.
+EXAMPLE_SEED = Path(__file__).resolve().parent / 'example_seed.tar.xz'
+# Present only in an example installed from the seed; holds the seed's hash.
+EXAMPLE_SEED_MARKER = '.seed'
+
+
+def _file_digest(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _reproducible(info):
+    info.uid = info.gid = 0
+    info.uname = info.gname = ''
+    info.mtime = 0
+    return info
 
 
 class Rejected(Exception):
@@ -190,18 +212,72 @@ class Runtime:
             state.pop('example', None)
             bundle = {'created': time.time(), 'state': state, 'jobs': jobs}
             (staging / 'bundle.json').write_text(json.dumps(bundle, allow_nan=False))
-            target = destination_root / 'example'
-            previous = destination_root / f'example-previous-{uuid.uuid4()}'
-            if target.exists():
-                target.rename(previous)
-            staging.rename(target)
-            if previous.exists():
-                shutil.rmtree(previous)
+            self._swap_example(staging, destination_root)
         except BaseException:
             if staging.exists():
                 shutil.rmtree(staging)
             raise
         return destination_root / 'example'
+
+    @staticmethod
+    def _swap_example(staging, destination_root):
+        target = destination_root / 'example'
+        previous = destination_root / f'example-previous-{uuid.uuid4()}'
+        if target.exists():
+            target.rename(previous)
+        staging.rename(target)
+        if previous.exists():
+            shutil.rmtree(previous)
+
+    def pack_example(self, archive=EXAMPLE_SEED):
+        """Write the published example as a compressed seed for new deployments."""
+        source = self.example_root
+        if not (source / 'bundle.json').is_file():
+            raise ValueError(f'No example result is published in {source}.')
+        archive = Path(archive)
+        partial = archive.with_name(f'{archive.name}.{uuid.uuid4()}.partial')
+        try:
+            with tarfile.open(partial, 'w:xz', preset=9) as tar:
+                for path in sorted(source.rglob('*')):
+                    relative = path.relative_to(source)
+                    if path.is_symlink() or relative.as_posix() == EXAMPLE_SEED_MARKER:
+                        continue
+                    tar.add(path, arcname=relative.as_posix(), recursive=False, filter=_reproducible)
+            os.replace(partial, archive)
+        finally:
+            partial.unlink(missing_ok=True)
+        return archive
+
+    def install_example_seed(self, archive=EXAMPLE_SEED):
+        """Install the packaged example unless this server already has a better one.
+
+        An example built on this server (no seed marker) is never replaced. One
+        installed from an older seed is replaced when the packaged seed changes.
+        Returns True when the seed was installed.
+        """
+        archive = Path(archive)
+        if not archive.is_file():
+            return False
+        digest = _file_digest(archive)
+        target = self.example_root
+        if (target / 'bundle.json').is_file():
+            try:
+                if (target / EXAMPLE_SEED_MARKER).read_text().strip() == digest:
+                    return False
+            except FileNotFoundError:
+                return False
+        staging = self.root / f'example-staging-{uuid.uuid4()}'
+        staging.mkdir(parents=True)
+        try:
+            with tarfile.open(archive, 'r:*') as tar:
+                tar.extractall(staging, filter='data')
+            json.loads((staging / 'bundle.json').read_text())
+            (staging / EXAMPLE_SEED_MARKER).write_text(digest)
+            self._swap_example(staging, self.root)
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        return True
 
     def clone_example(self, sid):
         """Copy the prebuilt example result into an empty session.

@@ -373,7 +373,7 @@ const navbar = document.getElementById('navbar');
                     automargin: true,
                     fixedrange: true,
                 },
-                margin: { l: 85, r: 90, t: 60, b: 30 },
+                margin: { l: 85, r: 110, t: 60, b: 30 },
                 dragmode: false,
                 annotations: [
                     {
@@ -392,11 +392,30 @@ const navbar = document.getElementById('navbar');
                 ],
             };
 
+            // The "No Data" key is placed in CSS pixels, but the colorbar's x is a
+            // fraction of the plot width, so center the bar over the key after
+            // every render (including responsive resizes).
+            const alignColorbarToKey = () => {
+                const key = chartEl.parentElement.querySelector('.viz-nodata-badge');
+                const svg = chartEl.querySelector('.main-svg');
+                const size = chartEl._fullLayout && chartEl._fullLayout._size;
+                if (!key || !svg || !size || !size.w) return;
+                const keyRect = key.getBoundingClientRect();
+                const keyCenter = keyRect.left + keyRect.width / 2 - svg.getBoundingClientRect().left;
+                const barLeft = keyCenter - trace.colorbar.thickness / 2;
+                const x = +((barLeft - size.l) / size.w).toFixed(4);
+                if (Math.abs(x - chartEl.data[0].colorbar.x) < 0.001) return;
+                Plotly.update(chartEl, { 'colorbar.x': x }, { 'annotations[0].x': x }, [0]);
+            };
+
             Plotly.newPlot('demoHeatmapChart', [trace], layout, {
                 responsive: true,
                 displayModeBar: false,
                 scrollZoom: false,
                 doubleClick: false,
+            }).then(() => {
+                alignColorbarToKey();
+                chartEl.on('plotly_afterplot', alignColorbarToKey);
             });
         }
 

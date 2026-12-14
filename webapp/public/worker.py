@@ -169,6 +169,11 @@ def main():
     import fcntl
     lock = open(runtime.root/'worker.lock','w')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    try:
+        if runtime.install_example_seed():
+            logger.info('Installed the packaged example result')
+    except Exception:
+        logger.exception('Could not install the packaged example result')
     model_ok = False
     try:
         from webapp.core.pricing import NumpyFingerprints, MOLPRICE_DIR

@@ -6,10 +6,17 @@ default settings. Jobs execute in this process against a throwaway runtime, so
 the live worker and its sessions are untouched. The finished session is then
 published atomically to <OPTILIB_RUNTIME>/example.
 
-Run on the server after the databases are in place, and again after a ChEMBL or
-MolPort update:
+A prebuilt copy ships with the code (webapp/public/example_seed.tar.xz) and the
+worker installs it on startup when the server has no example yet, so a new
+server does not need this script. Run it on the server after a ChEMBL or MolPort
+update so the example matches the new data; an example built here always takes
+precedence over the packaged one:
 
-    docker compose run --rm computation python scripts/build_example_results.py
+    docker compose run --rm --no-deps computation python scripts/build_example_results.py
+
+To refresh the packaged copy, build with the release databases and add
+--write-seed, then commit the updated archive. --seed-only packages the example
+that is already published without rebuilding it.
 """
 import argparse
 import os
@@ -28,7 +35,7 @@ os.environ['SESSION_COOKIE_SECURE'] = 'false'
 os.environ['TRUSTED_HOSTS'] = ''
 
 from webapp.public.config import Policy  # noqa: E402
-from webapp.public.runtime import Runtime  # noqa: E402
+from webapp.public.runtime import EXAMPLE_SEED, Runtime  # noqa: E402
 from webapp.public.server import create_app  # noqa: E402
 from webapp.public.tasks import execute  # noqa: E402
 
@@ -60,9 +67,16 @@ def run_job(client, runtime, response, label):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--targets', type=Path, default=EXAMPLE_TARGETS, help='Target list (.xlsx or .csv)')
+    parser.add_argument('--write-seed', action='store_true',
+                        help=f'Also package the result as {EXAMPLE_SEED.relative_to(PROJECT_ROOT)}')
+    parser.add_argument('--seed-only', action='store_true',
+                        help='Package the already published example without rebuilding it')
     args = parser.parse_args()
 
     live = Policy()
+    if args.seed_only:
+        write_seed(live)
+        return
     build_root = live.root / f'example-build-{uuid.uuid4()}'
     try:
         policy = Policy(build_root)
@@ -97,6 +111,13 @@ def main():
         print(f'Published the example result to {published}')
     finally:
         shutil.rmtree(build_root, ignore_errors=True)
+    if args.write_seed:
+        write_seed(live)
+
+
+def write_seed(policy):
+    archive = Runtime(policy).pack_example(EXAMPLE_SEED)
+    print(f'Packaged the example result as {archive} ({archive.stat().st_size / 1e6:.1f} MB)')
 
 
 if __name__ == '__main__':

@@ -372,6 +372,10 @@ textarea {
     border: 1px solid var(--border-card);
 }
 
+.threshold-control > .form-group:last-child {
+    margin-bottom: 0;
+}
+
 .threshold-control label {
     display: block;
     font-size: 0.9rem;
@@ -1425,6 +1429,11 @@ input[type="number"]:focus {
     align-items: center;
     gap: 6px;
     pointer-events: none;
+}
+
+/* Landing-page demo heatmap: more breathing room around the key */
+#demoHeatmapChart + .viz-nodata-badge {
+    right: 20px;
 }
 
 .viz-nodata-box {
@@ -3114,7 +3123,7 @@ input[type="number"]:focus {
 /* ─── Secondary Price Upload Section ─── */
 .secondary-upload-card {
     margin-top: 1.5rem;
-    padding: 1.25rem;
+    padding: 0;
     background: rgba(255, 255, 255, 0.02);
     border: 1px dashed rgba(157, 124, 255, 0.3);
     border-radius: var(--radius-md);
@@ -3125,9 +3134,44 @@ input[type="number"]:focus {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.75rem;
     flex-wrap: wrap;
     gap: 0.5rem;
+    padding: 1.25rem;
+    border-radius: inherit;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.secondary-upload-header::-webkit-details-marker {
+    display: none;
+}
+
+.secondary-upload-header:focus-visible {
+    outline: 2px solid var(--accent-purple);
+    outline-offset: -2px;
+}
+
+.secondary-upload-toggle {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-right: 2px solid var(--text-secondary);
+    border-bottom: 2px solid var(--text-secondary);
+    transform: rotate(45deg);
+    transition: transform var(--transition-fast);
+    margin-right: 0.25rem;
+}
+
+.secondary-upload-card[open] .secondary-upload-toggle {
+    transform: rotate(-135deg);
+}
+
+.secondary-upload-card:not([open]):hover {
+    border-color: rgba(157, 124, 255, 0.55);
+}
+
+.secondary-upload-body {
+    padding: 0 1.25rem 1.25rem;
 }
 
 .secondary-upload-title {
@@ -3868,6 +3912,11 @@ input[type="range"]::-moz-range-thumb {
 @media (min-width: 769px) {
     .navbar-mobile-menu.open {
         display: none;
+    }
+
+    /* Plot cards: space above the title matches the title-to-plot gap */
+    .card.plot-card {
+        padding-top: 1.75rem;
     }
 }
 

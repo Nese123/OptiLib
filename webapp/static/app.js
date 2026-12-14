@@ -608,6 +608,10 @@ function renderPriceFiles() {
 
     sessionStorage.setItem('uploadedPriceFilesData', JSON.stringify({files: uploadedPriceFilesData, aggregate: priceAggregate}));
 
+    // Keep the collapsible price section open whenever price data is loaded.
+    const priceUploadCard = $('#priceUploadCard');
+    if (priceUploadCard) priceUploadCard.open = true;
+
     priceFileInfo.style.display = 'flex';
     if (priceRemoveAllBtnContainer) {
         priceRemoveAllBtnContainer.style.display = 'block';

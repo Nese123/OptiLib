@@ -134,18 +134,27 @@ sudo docker compose logs --tail=100 optilib computation
 The app listens on `127.0.0.1:5000`. Complete HTTPS setup before using it in a
 browser because production session cookies require HTTPS.
 
-Build the interactive example result linked from the home page and the optimizer
-(**View Example Results**). The script runs a 40-kinase panel
-(`webapp/static/example_results_targets.csv`) through the real pipeline with the default settings and publishes the result to
-`<runtime>/example`. It uses its own temporary runtime, so it does not occupy the
-public computation slots, but it needs the same CPU and memory as a user job:
+The interactive example result linked from the home page and the optimizer
+(**View Example Results**) needs no setup step. A prebuilt copy ships with the
+code (`webapp/public/example_seed.tar.xz`), and the computation worker installs it
+into `<runtime>/example` when it starts on a server that has no example yet.
+
+After a ChEMBL or MolPort update, rebuild the example on the server so it matches
+the new data. The script runs a 40-kinase panel
+(`webapp/static/example_results_targets.csv`) through the real pipeline with the
+default settings and publishes the result to `<runtime>/example`. It uses its own
+temporary runtime, so it does not occupy the public computation slots, but it
+needs the same CPU and memory as a user job:
 
 ```bash
 sudo docker compose run --rm --no-deps computation python scripts/build_example_results.py
 ```
 
-Until the example is built, the example buttons are hidden and `/example`
-returns 404. Rebuild it after every ChEMBL or MolPort update.
+An example built on the server is never replaced by the packaged copy. A packaged
+example installed earlier is replaced automatically when a newer image ships a
+different seed. To refresh the packaged copy itself, run the script locally with
+the release databases and `--write-seed`, then commit the updated archive
+(`--seed-only` packages the already published local example without rebuilding).
 
 ## 6. Obtain an HTTPS certificate
 
@@ -314,5 +323,6 @@ sudo docker compose run --rm --no-deps computation python scripts/build_example_
 
 Back up source databases and private configuration regularly. Session outputs in
 `/var/lib/optilib/runtime` are temporary and do not need backups; the example
-result in its `example` folder can be rebuilt with the script above. Keep maintenance
+result in its `example` folder is restored from the packaged copy when missing, or
+can be rebuilt with the script above. Keep maintenance
 logs outside that directory and configure host log rotation.
