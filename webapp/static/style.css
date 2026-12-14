@@ -4153,7 +4153,6 @@ input[type="range"]::-moz-range-thumb {
 .session-link-status-expired .session-link-dot { background: var(--accent-red); }
 .session-link-detail { margin-top: 0.75rem; color: var(--text-secondary); }
 .session-link-note { margin-top: 1.25rem; font-size: 0.8rem; color: var(--text-muted); }
-.session-link-card > .btn { margin-top: 1.25rem; }
 .privacy-section {
     padding: 0 2rem 2rem;
     background: rgba(10, 10, 22, 0.45);

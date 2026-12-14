@@ -108,6 +108,24 @@ class ResultsLinkTests(unittest.TestCase):
         self.assertEqual(status.status_code, 200)
         self.assertIn('Open This Session', status.text)
 
+    def test_start_new_optimization_switches_to_an_empty_session(self):
+        self.give_data()
+        job = self.runtime.admit(self.sid, 'ip', 'optimization', {'max_gen': 10}, reserve=1)
+        status = self.client.get(self.path)
+        self.assertIn('formaction="/new"', status.text)
+        self.assertEqual(self.client.post('/new').status_code, 400)
+        token = self.form_token(self.client, self.path)
+        started = self.client.post('/new', data={'csrf_token': token})
+        self.assertEqual(started.status_code, 302)
+        self.assertTrue(started.headers['Location'].endswith('/optimize'))
+        info = self.client.get('/api/dataset-info')
+        self.assertNotEqual(info.headers['X-Optilib-Session'], self.sid)
+        self.assertFalse(info.json.get('ready'))
+        # The previous session and its computation are left alone.
+        self.assertIsNotNone(self.runtime.lookup(self.sid))
+        self.assertEqual(self.runtime.job(job)['status'], 'reserved')
+        self.assertIn('Optimization: Queued', self.client.get(self.path).text)
+
     def test_tampered_retired_and_expired_links(self):
         visitor = self.app.test_client()
         self.assertEqual(visitor.get('/r/not-a-token').status_code, 404)

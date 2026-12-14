@@ -240,6 +240,16 @@ def create_app(policy=None):
         g.pop('optilib_session',None)
         return redirect(url_for('optimize_page',view='results'))
 
+    @app.post('/new')
+    @limiter.limit('10 per minute')
+    def new_session():
+        # Switch the browser to an empty session. The previous one is not
+        # retired: its computation keeps running and its results link works.
+        fresh=runtime.session(None,epoch,fresh=True)
+        session['sid']=fresh['sid']
+        g.pop('optilib_session',None)
+        return redirect(url_for('optimize_page'))
+
     @app.get('/example')
     @limiter.limit('60 per minute')
     def example_page():

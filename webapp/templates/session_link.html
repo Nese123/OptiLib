@@ -41,7 +41,7 @@
             <form method="post" action="{{ action }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-primary">{{ button }}</button>
-                <a href="/optimize" class="btn btn-secondary">Start a New Optimization</a>
+                <button type="submit" formaction="/new" class="btn btn-secondary">Start a New Optimization</button>
             </form>
             {% if note %}
             <p class="session-link-note">Anyone with a results link can view and change its session, so share it
@@ -49,7 +49,10 @@
                 Refresh this page to update the status.</p>
             {% endif %}
             {% else %}
-            <a href="/optimize" class="btn btn-primary">Start a New Optimization</a>
+            <form method="post" action="/new">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary">Start a New Optimization</button>
+            </form>
             {% endif %}
         </section>
     </main>
