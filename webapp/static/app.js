@@ -1499,7 +1499,7 @@ buildMatrixBtn.addEventListener('click', async () => {
 
             resetOptSettingsToDefault();
             goToStep(2);
-            startPipelinePolling();
+            startPipelinePolling(Date.now());
         } catch (err) {
             showError(uploadError, `Network error: ${err.message}`);
             buildMatrixBtn.disabled = false;
@@ -1530,7 +1530,7 @@ buildMatrixBtn.addEventListener('click', async () => {
 
         resetOptSettingsToDefault();
         goToStep(2);
-        startPipelinePolling();
+        startPipelinePolling(Date.now());
 
     } catch (err) {
         showError(uploadError, `Network error: ${err.message}`);
@@ -1543,18 +1543,31 @@ buildMatrixBtn.addEventListener('click', async () => {
 //  STEP 2: PIPELINE PROGRESS
 // ═══════════════════════════════════════════════════════════════
 
-function createPoller(url, interval, onData) {
-    let active = true, timer;
+// Polls until cancelled. After roughly five seconds of failed requests it reports
+// the lost connection once, and reports recovery on the next successful response.
+function createPoller(url, interval, onData, {onConnectionLost, onConnectionRestored} = {}) {
+    let active = true, timer, failures = 0;
+    const failuresBeforeNotice = Math.max(3, Math.ceil(5000 / interval));
     const controller = new AbortController();
     const poll = async () => {
+        let data = null;
         try {
             const res = await fetch(typeof url === 'function' ? url() : url,
                                     {signal: controller.signal});
             if (!res.ok) throw new Error(`Status request failed (${res.status})`);
-            const data = await res.json();
-            if (active) await onData(data);
+            data = await res.json();
         } catch (err) {
             // A later poll may recover; cancellation never schedules another one.
+            if (active && ++failures === failuresBeforeNotice && onConnectionLost) onConnectionLost();
+        }
+        try {
+            if (active && data !== null) {
+                if (failures >= failuresBeforeNotice && onConnectionRestored) onConnectionRestored();
+                failures = 0;
+                await onData(data);
+            }
+        } catch (err) {
+            console.error('Failed to apply a status update:', err);
         } finally {
             if (active) timer = setTimeout(poll, interval);
         }
@@ -1563,16 +1576,41 @@ function createPoller(url, interval, onData) {
     return {cancel() { active = false; clearTimeout(timer); controller.abort(); }};
 }
 
-function startPipelinePolling() {
+const CONNECTION_LOST_MESSAGE = 'Lost contact with the server. Retrying…';
+
+// Poller callbacks that show a lost connection in a step's error box without hiding real errors.
+function connectionNotice(el) {
+    return {
+        onConnectionLost: () => showError(el, CONNECTION_LOST_MESSAGE),
+        onConnectionRestored: () => {
+            if (el.textContent === CONNECTION_LOST_MESSAGE) el.style.display = 'none';
+        },
+    };
+}
+
+// "1:05", or "1:02:05" past an hour.
+function formatElapsed(ms) {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = String(total % 60).padStart(2, '0');
+    return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+// When the current matrix build started, or null if unknown (e.g. after a page reload).
+let pipelineStartedAt = null;
+
+function startPipelinePolling(startedAt = null) {
     if (pipelinePollTimer) pipelinePollTimer.cancel();
     resetPipelineUI();
+    pipelineStartedAt = startedAt;
     pipelinePollTimer = createPoller('/api/pipeline-status', 2000, data => {
         updatePipelineUI(data);
         if (data.status === 'complete' || data.status === 'error') {
             pipelinePollTimer.cancel();
             pipelinePollTimer = null;
         }
-    });
+    }, connectionNotice($('#pipelineError')));
 }
 
 const PIPELINE_STEP_ICONS = {pending: 'circle', done: 'check', error: 'x-circle'};
@@ -1606,6 +1644,7 @@ function resetPipelineUI() {
 
     // Clear detail texts
     $$('[data-detail]').forEach((d) => d.textContent = '');
+    $('#pipelineElapsed').textContent = '';
 }
 
 function updatePipelineUI(data) {
@@ -1676,6 +1715,15 @@ function updatePipelineUI(data) {
     if (data.status === 'error') {
         showError($('#pipelineError'), data.error || 'Pipeline failed');
     }
+
+    const elapsed = $('#pipelineElapsed');
+    if (pipelineStartedAt === null) {
+        elapsed.textContent = '';
+    } else if (data.status === 'complete') {
+        elapsed.textContent = `Finished in ${formatElapsed(Date.now() - pipelineStartedAt)}`;
+    } else if (data.status !== 'error') {
+        elapsed.textContent = `Elapsed ${formatElapsed(Date.now() - pipelineStartedAt)}`;
+    }
 }
 
 // Go to Config button
@@ -1685,18 +1733,18 @@ $('#goToConfigBtn').addEventListener('click', async () => {
 });
 
 // Back to Uploads button
+// A finished or failed build leaves the uploads valid on the server, so going back
+// is free. Abandoning a running build needs a full reset, which discards the uploads.
 $('#backToStep1From2Btn').addEventListener('click', async () => {
-    try {
-        const response = await fetch('/api/reset', { method: 'POST' });
-        if (!response.ok) throw new Error((await response.json()).error || 'Reset failed');
-    } catch (err) {
-        showError(currentStep === 2 ? $('#pipelineError') : optError, err.message);
-        return;
-    }
-
     if (pipelinePollTimer) {
-        pipelinePollTimer.cancel();
-        pipelinePollTimer = null;
+        const confirmed = await confirmAction({
+            title: 'Stop building the matrix?',
+            message: "The matrix is still being built. Going back now abandons the build and clears "
+                + "your uploaded files, so you'll need to upload them again.",
+            confirmLabel: 'Discard and go back',
+        });
+        if (confirmed) await resetAllState();
+        return;
     }
 
     $('#historyCard').style.display = 'none';
@@ -2093,6 +2141,7 @@ async function loadDatasetInfo() {
     try {
         const res = await fetch('/api/dataset-info');
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Dataset request failed (${res.status})`);
 
         $('#statDrugs').textContent = data.num_drugs.toLocaleString();
         $('#statTargets').textContent = data.num_targets.toLocaleString();
@@ -2104,17 +2153,28 @@ async function loadDatasetInfo() {
             poolCostEl.textContent = `$${data.total_cost.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
         }
     } catch (err) {
-        // Silent
+        showError(optError, 'Could not load the dataset summary. Reload the page to try again.');
     }
+}
+
+// Show that a stop was requested; the button hides once the run actually ends.
+function setStopping(stopping) {
+    $('#stopOptBtn').disabled = stopping;
+    $('#stopOptText').textContent = stopping ? 'Stopping…' : 'Stop Optimization';
 }
 
 // Stop Optimization
 $('#stopOptBtn').addEventListener('click', async () => {
+    setStopping(true);
     try {
-        $('#stopOptBtn').disabled = true;
-        await fetch('/api/stop-opt', { method: 'POST' });
+        const res = await fetch('/api/stop-opt', { method: 'POST' });
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || 'Could not stop the optimization.');
+        }
     } catch (err) {
-        console.error("Failed to request stop", err);
+        setStopping(false);
+        showError(optError, err.message || 'Could not stop the optimization.');
     }
 });
 
@@ -2161,7 +2221,8 @@ runOptBtn.addEventListener('click', async () => {
         runOptBtn.style.display = 'none';
         $('#stopOptBtn').style.display = 'inline-flex';
         $('#stopOptBtn').disabled = false;
-        startOptPolling(body.max_gen);
+        $('#stopOptText').textContent = 'Stop Optimization';
+        startOptPolling(body.max_gen, Date.now());
 
     } catch (err) {
         showError(optError, `Network error: ${err.message}`);
@@ -2170,9 +2231,11 @@ runOptBtn.addEventListener('click', async () => {
     }
 });
 
-function startOptPolling() {
+// startedAt is null when the start time is unknown (a run resumed after a page reload).
+function startOptPolling(maxGen = 0, startedAt = null) {
     if (optPollTimer) optPollTimer.cancel();
     let runRevision = null;
+    const elapsed = () => (startedAt === null ? null : Date.now() - startedAt);
     optPollTimer = createPoller(() => {
         const cursor = `since_generation=${lastRenderedGen}`;
         return `/api/status?${cursor}${runRevision === null ? '' : `&run_revision=${runRevision}`}`;
@@ -2186,8 +2249,13 @@ function startOptPolling() {
         // Update status indicator
         if (data.status === 'running') {
             optStatusIndicator.style.visibility = 'visible';
-            const currentGen = data.generation || 0;
-            $('#optStatusText').textContent = `Optimizing... Generation ${currentGen}`;
+            const currentGen = (data.generation || 0).toLocaleString();
+            const limit = data.max_gen || maxGen;
+            const scale = limit ? ` of up to ${limit.toLocaleString()}` : '';
+            const spent = elapsed();
+            const timing = spent === null ? '' : ` · ${formatElapsed(spent)} elapsed`;
+            $('#optStatusText').textContent = `Optimizing… generation ${currentGen}${scale}${timing}`;
+            if (data.stop_requested) setStopping(true);
         }
 
         if (data.status === 'complete') {
@@ -2199,7 +2267,7 @@ function startOptPolling() {
 
             // Show the completion banner instead of auto-navigating
             const finalGen = data.generation || '?';
-            showOptCompleteBanner(finalGen);
+            showOptCompleteBanner(finalGen, elapsed());
         }
 
         if (data.status === 'error') {
@@ -2212,13 +2280,14 @@ function startOptPolling() {
             runOptBtn.disabled = false;
         }
 
-    });
+    }, connectionNotice(optError));
 }
 
-function showOptCompleteBanner(generations) {
+function showOptCompleteBanner(generations, elapsedMs = null) {
     const banner = $('#optCompleteBanner');
     const text = $('#optCompleteText');
-    text.textContent = `Optimization Complete: The Algorithm Ran For ${generations} Generations`;
+    const timing = elapsedMs === null ? '' : ` in ${formatElapsed(elapsedMs)}`;
+    text.textContent = `Optimization Complete: The Algorithm Ran For ${generations} Generations${timing}`;
     banner.style.display = '';
     // Trigger entrance animation
     requestAnimationFrame(() => {
@@ -2330,9 +2399,15 @@ async function resetAllState() {
     goToStep(1);
 }
 
-// Back button
+const START_OVER_CONFIRMATION = {
+    title: 'Start over?',
+    message: 'This discards your uploaded files, the selectivity matrix and any optimization results.',
+    confirmLabel: 'Start Over',
+};
+
+// Back button (Start Over)
 $('#backToStep1Btn').addEventListener('click', async () => {
-    await resetAllState();
+    if (await confirmAction(START_OVER_CONFIRMATION)) await resetAllState();
 });
 
 
@@ -2341,6 +2416,7 @@ $('#backToStep1Btn').addEventListener('click', async () => {
 // ═══════════════════════════════════════════════════════════════
 
 async function loadResults() {
+    $('#resultsError').style.display = 'none';
     // Fetch heatmap data once — used by both heatmap and distribution chart
     let heatmapData = null;
     try {
@@ -2356,6 +2432,11 @@ async function loadResults() {
         loadHeatmap(heatmapData),
         loadDistributionChart(heatmapData),
     ]);
+
+    // Both charts retry the fetch themselves; only report it if the heatmap is still empty.
+    if (heatmapData === null && !document.getElementById('heatmapChart')?.data) {
+        showError($('#resultsError'), 'Could not load the heatmap and distribution data. Reload the page to try again.');
+    }
 }
 
 // Outbound links only for well-formed identifiers; text is never parsed as HTML.
@@ -2389,7 +2470,10 @@ async function loadComparison() {
         const res = await fetch('/api/results');
         const data = await res.json();
 
-        if (!res.ok) return;
+        if (!res.ok) {
+            showError($('#resultsError'), data.error || 'Could not load the library comparison.');
+            return;
+        }
 
         const { comparison } = data;
         const pool = comparison.pool;
@@ -2483,6 +2567,7 @@ async function loadComparison() {
 
     } catch (err) {
         console.error('Failed to load comparison:', err);
+        showError($('#resultsError'), 'Could not load the library comparison.');
     }
 }
 
@@ -2491,7 +2576,10 @@ async function loadParetoChart() {
         const res = await fetch('/api/pareto-data');
         const data = await res.json();
 
-        if (!res.ok) return;
+        if (!res.ok) {
+            showError($('#resultsError'), data.error || 'Could not load the Pareto front.');
+            return;
+        }
 
         const points = data.points;
         const bestIdx = data.best_idx;
@@ -2659,9 +2747,11 @@ async function loadParetoChart() {
                 const selData = await selRes.json();
                 if (!selRes.ok) {
                     console.error('Failed to select solution:', selData.error);
+                    showError($('#resultsError'), selData.error || 'Could not select that solution.');
                     await loadParetoChart();
                     return;
                 }
+                $('#resultsError').style.display = 'none';
 
                 // Both charts use the same selected library payload.
                 const heatmapResponse = await fetch('/api/heatmap-data');
@@ -2674,11 +2764,13 @@ async function loadParetoChart() {
                 ]);
             } catch (err) {
                 console.error('Error selecting solution:', err);
+                showError($('#resultsError'), 'Could not load the selected library. Try selecting it again.');
             }
         });
 
     } catch (err) {
         console.error('Failed to load Pareto chart:', err);
+        showError($('#resultsError'), 'Could not load the Pareto front.');
     }
 }
 
@@ -3342,7 +3434,7 @@ $('#backToStep3Btn').addEventListener('click', async () => {
 
 // New run button
 $('#newRunBtn').addEventListener('click', async () => {
-    await resetAllState();
+    if (await confirmAction(START_OVER_CONFIRMATION)) await resetAllState();
 });
 
 
@@ -3353,6 +3445,23 @@ $('#newRunBtn').addEventListener('click', async () => {
 function showError(el, message) {
     el.textContent = message;
     el.style.display = 'block';
+}
+
+// Ask before discarding work. Resolves true only when the user picks the confirm
+// button; Cancel and Escape resolve false.
+function confirmAction({title, message, confirmLabel}) {
+    const dialog = document.getElementById('confirmDialog');
+    if (!dialog || typeof dialog.showModal !== 'function') {
+        return Promise.resolve(window.confirm(message));
+    }
+    document.getElementById('confirmDialogTitle').textContent = title;
+    document.getElementById('confirmDialogMessage').textContent = message;
+    document.getElementById('confirmDialogConfirm').textContent = confirmLabel;
+    dialog.returnValue = '';
+    return new Promise((resolve) => {
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+        dialog.showModal();
+    });
 }
 
 // ═══════════════════════════════════════════════════════════════

@@ -8,7 +8,7 @@
         content="NSGA-II Drug Library Optimization - Upload disease targets, build selectivity matrices, and optimize compound libraries interactively.">
     <title>OptiLib - Optimization Tool</title>
     <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=2.2">
+    <link rel="stylesheet" href="/static/style.css?v=2.3">
     <script defer src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8"></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -114,18 +114,14 @@
                         id="exampleDownloadBtn" style="padding: 0.5rem 1rem; font-size: 0.9rem;">
                         <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#download"></use></svg></span> <span id="exampleDownloadText">Download Example Targets</span>
                     </a>
-                    {% if public_mode and has_example %}
-                    <a href="/example" class="btn btn-secondary" id="exampleResultsLink"
-                        style="padding: 0.5rem 1rem; font-size: 0.9rem;">View Example Results</a>
-                    {% endif %}
                 </div>
 
                 <div id="fileInfo" style="display: none; flex-direction: column; gap: 0.5rem; margin-top: 1rem;">
                 </div>
 
                 <div id="removeAllBtnContainer" style="display: none; margin-top: 0.75rem; text-align: right;">
-                    <button class="btn btn-secondary" id="removeAllBtn"
-                        style="padding: 0.4rem 1rem; font-size: 0.85rem; color: #ff4a4a; border-color: rgba(255, 74, 74, 0.3); background: rgba(255, 74, 74, 0.05);">
+                    <button class="btn btn-secondary btn-danger-outline" id="removeAllBtn"
+                        style="padding: 0.4rem 1rem; font-size: 0.85rem;">
                         Remove All
                     </button>
                     <div id="removeAllConfirm"
@@ -215,8 +211,8 @@
                     </div>
 
                     <div id="priceRemoveAllBtnContainer" style="display: none; margin-top: 0.75rem; text-align: right;">
-                        <button class="btn btn-secondary" id="priceRemoveAllBtn"
-                            style="padding: 0.4rem 1rem; font-size: 0.85rem; color: #ff4a4a; border-color: rgba(255, 74, 74, 0.3); background: rgba(255, 74, 74, 0.05);">
+                        <button class="btn btn-secondary btn-danger-outline" id="priceRemoveAllBtn"
+                            style="padding: 0.4rem 1rem; font-size: 0.85rem;">
                             Remove All
                         </button>
                         <div id="priceRemoveAllConfirm"
@@ -311,6 +307,7 @@
                         </div>
                     </div>
                 </div>
+                <p class="pipeline-elapsed" id="pipelineElapsed"></p>
 
                 <div class="error-box" id="pipelineError" style="display: none;"></div>
 
@@ -529,9 +526,8 @@
                             <span>Run Optimization</span>
                             <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></span>
                         </button>
-                        <button class="btn btn-secondary" id="stopOptBtn"
-                            style="display: none; background: #ff4a4a; color: white; border-color: #ff4a4a;">
-                            <span>Stop Optimization</span>
+                        <button class="btn btn-danger" id="stopOptBtn" style="display: none;">
+                            <span id="stopOptText">Stop Optimization</span>
                             <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#stop"></use></svg></span>
                         </button>
                     </div>
@@ -546,6 +542,7 @@
             <p class="results-help">New to these charts? Read
                 <a href="/#visualizations" target="_blank" rel="noopener">how to interpret OptiLib results</a>.
                 Compound IDs link to ChEMBL and PubChem.</p>
+            <div class="error-box" id="resultsError" role="alert" style="display: none;"></div>
             <div class="results-grid">
 
                 <!-- Pareto Front Chart -->
@@ -719,18 +716,30 @@
                         </a>
                     </div>
                     <div class="btn-row" style="margin-top: 2rem;">
-                        <button class="btn btn-secondary" id="backToStep3Btn">
-                            <span class="btn-icon">←</span>
-                            <span>Re-configure & Run Again</span>
-                        </button>
                         <button class="btn btn-secondary" id="newRunBtn">
+                            <span class="btn-icon">←</span>
+                            <span>Start Over</span>
+                        </button>
+                        <button class="btn btn-secondary" id="backToStep3Btn">
                             <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg#refresh"></use></svg></span>
-                            <span>New Data</span>
+                            <span>Re-configure & Run Again</span>
                         </button>
                     </div>
                 </div>
             </div>
         </section>
+
+        <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmDialogTitle"
+            aria-describedby="confirmDialogMessage">
+            <form method="dialog">
+                <h2 id="confirmDialogTitle" class="confirm-dialog-title"></h2>
+                <p id="confirmDialogMessage" class="confirm-dialog-message"></p>
+                <div class="confirm-dialog-actions">
+                    <button class="btn btn-secondary" value="cancel" autofocus>Cancel</button>
+                    <button class="btn btn-danger" value="confirm" id="confirmDialogConfirm">Confirm</button>
+                </div>
+            </form>
+        </dialog>
 
     </main>
 
@@ -749,7 +758,7 @@
     </footer>
 
     <script src="/static/navigation.js?v=1.0"></script>
-    <script defer src="/static/app.js?v=7.8"></script>
+    <script defer src="/static/app.js?v=7.11"></script>
     {% if public_mode %}<script defer src="/static/public.js?v=4"></script>{% endif %}
 
 </body>

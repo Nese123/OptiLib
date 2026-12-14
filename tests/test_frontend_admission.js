@@ -14,7 +14,7 @@ function section(start, end) {
     return source.slice(startIndex, endIndex);
 }
 
-function setup(mode = 'target') {
+function setup(mode = 'target', { buildRunning = false, confirmed = false } = {}) {
     const nodes = new Map();
     function $(selector) {
         if (!nodes.has(selector)) {
@@ -29,7 +29,8 @@ function setup(mode = 'target') {
         }
         return nodes.get(selector);
     }
-    const calls = { requests: [], chart: 0, resetSettings: 0, saveSettings: 0, polling: 0, steps: [] };
+    const calls = { requests: [], chart: 0, resetSettings: 0, saveSettings: 0, polling: 0, steps: [],
+                    confirms: 0, resets: 0 };
     let resolveRequest;
     let rejectRequest;
     const response = new Promise((resolve, reject) => {
@@ -54,6 +55,9 @@ function setup(mode = 'target') {
         startPipelinePolling: () => { calls.polling++; },
         goToStep: step => calls.steps.push(step),
         loadDatasetInfo: async () => {},
+        pipelinePollTimer: buildRunning ? { cancel() {} } : null,
+        confirmAction: async () => { calls.confirms++; return confirmed; },
+        resetAllState: async () => { calls.resets++; },
     };
     $('#runOptBtn').style.display = 'none';
     $('#runAgainBtn').style.display = 'inline-flex';
@@ -64,6 +68,7 @@ function setup(mode = 'target') {
     vm.runInContext(section('// Run Optimization\n', '\nfunction startOptPolling'), context);
     vm.runInContext(section('// Run Again button', '\nasync function resetAllState'), context);
     vm.runInContext(section('// Navigation buttons on step 4', '// New run button'), context);
+    vm.runInContext(section('// Back to Uploads button', '// ═══════════════════════════════════════════════════════════════'), context);
     // Keep native click dispatch separate from the registered click handler.
     const runHandler = $('#runOptBtn').click;
     $('#runOptBtn').click = () => {
@@ -137,3 +142,20 @@ test('Re-configure & Run Again preserves the existing result without resetting t
     assert.equal(app.$('#seeResultsBtn').style.display, 'inline-flex');
     assert.deepEqual(app.calls.steps, [3]);
 });
+
+for (const [label, buildRunning, confirmed] of [
+    ['a finished build goes back without resetting', false, false],
+    ['a running build stays put when the user cancels', true, false],
+    ['a running build resets everything once confirmed', true, true],
+]) {
+    test(`Back to Uploads: ${label}`, async () => {
+        const app = setup('target', { buildRunning, confirmed });
+        app.$('#buildMatrixBtn').disabled = true;
+        await app.$('#backToStep1From2Btn').click();
+        assert.equal(app.calls.requests.length, 0);
+        assert.equal(app.calls.confirms, buildRunning ? 1 : 0);
+        assert.equal(app.calls.resets, buildRunning && confirmed ? 1 : 0);
+        assert.deepEqual(app.calls.steps, buildRunning ? [] : [1]);
+        assert.equal(app.$('#buildMatrixBtn').disabled, buildRunning);
+    });
+}

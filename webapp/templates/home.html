@@ -8,7 +8,7 @@
         content="OptiLib - An intelligent drug library optimization platform using NSGA-II to maximize target selectivity while minimizing cost.">
     <title>OptiLib - Drug Library Optimization</title>
     <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=2.2">
+    <link rel="stylesheet" href="/static/style.css?v=2.3">
     <script src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8" defer></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -75,11 +75,6 @@
                     <span>Start Optimization</span>
                     <span class="btn-icon">→</span>
                 </a>
-                {% if public_mode and has_example %}
-                <a href="/example" class="btn btn-secondary btn-lg" id="heroExampleBtn">
-                    <span>View Example Results</span>
-                </a>
-                {% endif %}
                 <a href="#set-up" class="btn btn-secondary btn-lg" id="heroLearnBtn">
                     <span>Learn More</span>
                     <span class="btn-icon">↓</span>

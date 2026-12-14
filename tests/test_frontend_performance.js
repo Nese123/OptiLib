@@ -185,3 +185,36 @@ test('polling is single flight and ignores a response after cancellation', async
     assert.equal(published, 1);
     assert.equal(timers.size, 0);
 });
+
+test('polling reports a lost connection once, then its recovery, ignoring render errors', async () => {
+    const timers = new Map(); let next = 0;
+    const outcomes = [];
+    const context = vm.createContext({AbortController, console: {error() {}},
+        setTimeout: fn => { timers.set(++next, fn); return next; },
+        clearTimeout: id => timers.delete(id),
+        fetch: () => outcomes.shift()(),
+    });
+    vm.runInContext(section('function createPoller', 'function startPipelinePolling'), context);
+    const events = [];
+    // A 2 s interval reports after three consecutive failures.
+    context.createPoller('/status', 2000, () => { events.push('data'); throw new Error('render bug'); }, {
+        onConnectionLost: () => events.push('lost'),
+        onConnectionRestored: () => events.push('restored'),
+    });
+    const tick = async () => {
+        const [id, fn] = timers.entries().next().value;
+        timers.delete(id);
+        await fn();
+    };
+    const succeed = () => Promise.resolve({ok: true, json: async () => ({generation: 1})});
+    const fail = () => Promise.reject(new TypeError('Failed to fetch'));
+    const unavailable = () => Promise.resolve({ok: false, status: 503, json: async () => ({})});
+    outcomes.push(succeed, succeed, fail, unavailable);
+    for (let i = 0; i < 4; i++) await tick();
+    // onData throwing twice must not count toward the two real failures.
+    assert.deepEqual(events, ['data', 'data']);
+    outcomes.push(fail, fail, succeed, succeed);
+    for (let i = 0; i < 4; i++) await tick();
+    assert.deepEqual(events, ['data', 'data', 'lost', 'restored', 'data', 'data']);
+    assert.equal(timers.size, 1);
+});
