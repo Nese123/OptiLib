@@ -44,7 +44,7 @@ def ensure_matrix_excel(csv_path):
             columns = next(reader)
             def rows():
                 for row in reader:
-                    yield [float(v) if column not in ('Compound_Name','Molecule_ChEMBL_ID','InChIKey','SMILES') and _numeric(v) else v for column,v in zip(columns,row)]
+                    yield [float(v) if column not in ('Compound_Name','ChEMBL_ID','InChIKey','SMILES') and _numeric(v) else v for column,v in zip(columns,row)]
             write_rows_excel(columns, rows(), temporary)
         os.replace(temporary, destination)
         return str(destination)

@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-METADATA_COLUMNS = ("Compound_Name", "Molecule_ChEMBL_ID", "InChIKey", "SMILES", "Price_USD_per_mg")
+METADATA_COLUMNS = ("Compound_Name", "ChEMBL_ID", "InChIKey", "SMILES", "Price_USD_per_mg")
 METADATA_COLUMN_SET = frozenset(METADATA_COLUMNS)
 _SENTINEL_STRINGS = frozenset({"nan", "None", "Unknown", ""})
 

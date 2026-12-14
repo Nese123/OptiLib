@@ -52,6 +52,7 @@ def make_session_state():
             "stop_requested": False,
             "history": [],
             "started_at": None,         # time.time() when the current run began
+            "finished_at": None,        # time.time() when it completed
         },
         "opt_results": {
             "pareto_front": None,       # 2D array [[selectivity, cost], ...]

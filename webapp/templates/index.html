@@ -8,7 +8,7 @@
         content="NSGA-II Drug Library Optimization - Upload disease targets, build selectivity matrices, and optimize compound libraries interactively.">
     <title>OptiLib - Optimization Tool</title>
     <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=3.5">
+    <link rel="stylesheet" href="/static/style.css?v=3.8">
     <script defer src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8"></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -528,7 +528,7 @@
                             <span class="btn-icon"><svg class="ui-icon" aria-hidden="true"><use href="/static/icons.svg?v=2#refresh"></use></svg></span>
                             <span>Run Again</span>
                         </button>
-                        <button class="btn btn-secondary" id="seeResultsBtn" style="display: none;">
+                        <button class="btn btn-primary" id="seeResultsBtn" style="display: none;">
                             <span>See Results</span>
                             <span class="btn-icon">→</span>
                         </button>
@@ -767,8 +767,8 @@
     </footer>
 
     <script src="/static/navigation.js?v=1.0"></script>
-    <script defer src="/static/app.js?v=7.16"></script>
-    {% if public_mode %}<script defer src="/static/public.js?v=4"></script>{% endif %}
+    <script defer src="/static/app.js?v=7.20"></script>
+    {% if public_mode %}<script defer src="/static/public.js?v=5"></script>{% endif %}
 
 </body>
 

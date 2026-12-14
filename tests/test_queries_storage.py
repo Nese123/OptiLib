@@ -107,7 +107,7 @@ class CandidateQueryTests(unittest.TestCase):
         placeholders = ",".join("?" for _ in identifiers)
         frame = pd.read_sql_query(f"""
             SELECT cts.molregno AS Clean_Molregno,
-                   md.chembl_id AS Molecule_ChEMBL_ID, md.pref_name AS Compound_Name,
+                   md.chembl_id AS ChEMBL_ID, md.pref_name AS Compound_Name,
                    cs.canonical_smiles AS SMILES, cs.standard_inchi_key AS InChIKey,
                    cp.full_mwt AS MW, td.chembl_id AS Target_ChEMBL_ID,
                    td.pref_name AS Target_Pref_Name,
@@ -158,7 +158,7 @@ class CandidateQueryTests(unittest.TestCase):
         self.assertEqual(progress, [3])
         parent = actual.loc[actual["Clean_Molregno"] == 100]
         self.assertEqual(set(parent["Selectivity_Score"]), {.2, .4})
-        self.assertTrue((parent["Molecule_ChEMBL_ID"] == "CHEMBL_M100").all())
+        self.assertTrue((parent["ChEMBL_ID"] == "CHEMBL_M100").all())
         optional = actual.loc[actual["Clean_Molregno"] == 400]
         self.assertTrue(optional[["SMILES", "InChIKey", "MW"]].isna().all().all())
         self.assertEqual(actual.loc[actual["Target_ChEMBL_ID"] == "CHEMBL_T1", "Target_Gene_Symbol"].unique().tolist(), ["GENE1"])

@@ -82,6 +82,12 @@ class MediumAppTests(unittest.TestCase):
         for value in ('nan', '1.5', '-2'):
             self.assertEqual(self.client.get(f'/api/status?since_generation={value}').status_code, 400)
 
+    def test_status_reports_total_run_time_once_complete(self):
+        self.state['opt_state'].update(status='complete', started_at=1000., finished_at=1125.)
+        self.assertEqual(self.client.get('/api/status').json['elapsed_seconds'], 125.)
+        self.state['opt_state']['status'] = 'idle'
+        self.assertIsNone(self.client.get('/api/status').json['elapsed_seconds'])
+
     def test_multifile_targets_resolve_once_and_keep_per_file_summaries(self):
         resolved = {name: {'is_chembl': True, 'chembl_id': f'CHEMBL{i}', 'pref_name': name}
                     for i, name in enumerate(('A', 'B'))}

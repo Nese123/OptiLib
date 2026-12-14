@@ -140,6 +140,9 @@ test('Re-configure & Run Again preserves the existing result without resetting t
     assert.equal(app.calls.resetSettings, 0);
     assert.equal(app.$('#optCompleteBanner').style.display, '');
     assert.equal(app.$('#seeResultsBtn').style.display, 'inline-flex');
+    assert.equal(app.$('#runAgainBtn').style.display, 'inline-flex');
+    assert.equal(app.$('#runAgainBtn').disabled, false);
+    assert.equal(app.$('#runOptBtn').style.display, 'none');
     assert.deepEqual(app.calls.steps, [3]);
 });
 

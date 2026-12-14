@@ -107,13 +107,16 @@ class ResultsLinkTests(unittest.TestCase):
         job = self.runtime.admit(self.sid, 'ip', 'optimization', {'max_gen': 10}, reserve=1)
         self.assertIn('Optimization: queued', self.app.test_client().get(self.path).text)
         with self.runtime.connect() as db:
-            db.execute("UPDATE jobs SET status='running',progress=? WHERE id=?",
-                       (json.dumps({'generation': 2, 'max_gen': 10}), job))
+            db.execute("UPDATE jobs SET status='running',started=?,progress=? WHERE id=?",
+                       (time.time() - 125, json.dumps({'generation': 2, 'max_gen': 10}), job))
         running = self.app.test_client().get(self.path).text
         self.assertIn('Optimization: running', running)
-        self.assertIn('Generation 2 of up to 10', running)
+        self.assertRegex(running, r'Generation 2 of up to 10 · 2:0[5-9] elapsed')
         self.assertTrue(self.runtime.complete(job, {}, {'status': 'complete'}))
         self.assertIn('Optimization: finished', self.app.test_client().get(self.path).text)
+        status = self.client.get('/api/status').json
+        self.assertEqual(status['status'], 'complete')
+        self.assertAlmostEqual(status['elapsed_seconds'], 125, delta=5)
 
     def test_sessions_with_data_are_retained_beyond_idle_ttl(self):
         self.give_data(touched=time.time() - self.policy.ttl - 10)

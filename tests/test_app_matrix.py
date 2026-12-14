@@ -92,7 +92,7 @@ class MatrixCacheTests(unittest.TestCase):
                                (json.dumps(self.provenance('second')),))
             score = conn.execute('SELECT score FROM probe').fetchone()[0]
             return pd.DataFrame({
-                'Clean_Molregno': [1], 'Molecule_ChEMBL_ID': ['CHEMBL2'],
+                'Clean_Molregno': [1], 'ChEMBL_ID': ['CHEMBL2'],
                 'Compound_Name': ['A'], 'SMILES': ['CC'], 'InChIKey': ['IK'],
                 'MW': [30.], 'Target_ChEMBL_ID': ['CHEMBL1'],
                 'Target_Pref_Name': ['Target'], 'Target_Gene_Symbol': ['T'],
@@ -110,7 +110,7 @@ class MatrixCacheTests(unittest.TestCase):
 
     def test_chembl_prices_coerce_invalid_smiles_and_keep_every_compound(self):
         frame = pd.DataFrame({
-            'Clean_Molregno': [1, 2, 3], 'Molecule_ChEMBL_ID': ['CHEMBL10', 'CHEMBL20', 'CHEMBL30'],
+            'Clean_Molregno': [1, 2, 3], 'ChEMBL_ID': ['CHEMBL10', 'CHEMBL20', 'CHEMBL30'],
             'Compound_Name': ['A', None, 'C'], 'SMILES': ['CC', 'bad', 'CCC'],
             'InChIKey': ['IKA', 'IKB', 'IKC'], 'MW': [30., 40., 50.],
             'Target_ChEMBL_ID': ['CHEMBL1'] * 3, 'Target_Pref_Name': ['Target'] * 3,

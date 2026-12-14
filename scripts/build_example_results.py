@@ -1,6 +1,6 @@
 """Build the interactive example result shown at /example.
 
-Runs a panel of 40 human protein kinases (webapp/static/example_results_targets.csv)
+Runs a panel of 40 human protein kinases (webapp/static/example_results_targets.xlsx)
 through the real public pipeline: upload, ChEMBL selectivity matrix and optimization with the
 default settings. Jobs execute in this process against a throwaway runtime, so
 the live worker and its sessions are untouched. The finished session is then
@@ -41,7 +41,7 @@ from webapp.public.tasks import execute  # noqa: E402
 
 # Deliberately different from example_targets.xlsx, which the optimizer's
 # "Load Example Targets" button loads, so the example shows another use case.
-EXAMPLE_TARGETS = PROJECT_ROOT / 'webapp' / 'static' / 'example_results_targets.csv'
+EXAMPLE_TARGETS = PROJECT_ROOT / 'webapp' / 'static' / 'example_results_targets.xlsx'
 DEFAULT_SETTINGS = {
     'weight_mean': 0.5, 'allowed_miss_pct': 0.10, 'mutation_multiplier': 1.0,
     'pop_size': 100, 'max_gen': 1000, 'ftol': 0.0025, 'term_period': 30, 'max_price': None,

@@ -45,7 +45,7 @@ def read_chembl_candidates(conn, chembl_ids, threshold, progress=None, *, sink=N
     """)
     query = """
         SELECT cts.molregno AS Clean_Molregno,
-               md.chembl_id AS Molecule_ChEMBL_ID, md.pref_name AS Compound_Name,
+               md.chembl_id AS ChEMBL_ID, md.pref_name AS Compound_Name,
                cs.canonical_smiles AS SMILES, cs.standard_inchi_key AS InChIKey,
                cp.full_mwt AS MW, td.chembl_id AS Target_ChEMBL_ID,
                td.pref_name AS Target_Pref_Name, td.gene_symbol AS Target_Gene_Symbol,

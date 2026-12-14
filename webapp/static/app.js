@@ -205,7 +205,8 @@ window.addEventListener('DOMContentLoaded', async () => {
             } else {
                 goToStep(3);
                 await loadDatasetInfo();
-                showOptCompleteBanner(optState.generation || '?');
+                const total = typeof optState.elapsed_seconds === 'number' ? optState.elapsed_seconds * 1000 : null;
+                showOptCompleteBanner(optState.generation || '?', total);
                 // Restore the optimization progress history chart
                 if (optState.history && optState.history.length > 0) {
                     initHistoryChart();
@@ -2359,7 +2360,8 @@ function startOptPolling(maxGen = 0, startedAt = null) {
 
             // Show the completion banner instead of auto-navigating
             const finalGen = data.generation || '?';
-            showOptCompleteBanner(finalGen, elapsed());
+            const total = typeof data.elapsed_seconds === 'number' ? data.elapsed_seconds * 1000 : elapsed();
+            showOptCompleteBanner(finalGen, total);
         }
 
         if (data.status === 'error') {
@@ -3517,7 +3519,12 @@ async function loadDistributionChart(prefetchedData) {
 // Navigation buttons on step 4
 $('#backToStep3Btn').addEventListener('click', async () => {
     // Reconfiguration keeps the current result available until a run is admitted.
+    // Show the finished-run controls: Start Over, Run Again, See Results.
     runOptBtn.disabled = false;
+    runOptBtn.style.display = 'none';
+    $('#stopOptBtn').style.display = 'none';
+    $('#runAgainBtn').style.display = 'inline-flex';
+    $('#runAgainBtn').disabled = false;
     $('#seeResultsBtn').style.display = 'inline-flex';
     optStatusIndicator.style.visibility = 'hidden';
     goToStep(3);

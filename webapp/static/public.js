@@ -118,6 +118,7 @@
             }
             label.textContent = `${offset + 1}–${Math.min(offset + 100, data.total)} of ${data.total}`;
             previous.disabled = offset === 0; next.disabled = offset + 100 >= data.total;
+            controls.hidden = data.total <= 100;
         }
         previous.onclick = () => page(Math.max(0, compoundOffset - 100)).catch(console.error);
         next.onclick = () => page(compoundOffset + 100).catch(console.error);

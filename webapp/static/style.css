@@ -542,9 +542,14 @@ input[type="number"]:focus {
     border: 1px solid var(--border-card);
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
     border-color: var(--border-active);
     background: rgba(255, 255, 255, 0.08);
+}
+
+.btn-secondary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 
 /* Destructive actions: solid for the primary choice, outline for secondary placement. */
@@ -1260,6 +1265,24 @@ input[type="number"]:focus {
     max-width: 600px;
     margin: 0 auto;
     line-height: 1.7;
+}
+
+.section-subtitle.example-note {
+    max-width: 680px;
+}
+
+.example-note-line {
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .example-note-break {
+        display: none;
+    }
+
+    .example-note-line {
+        white-space: normal;
+    }
 }
 
 
@@ -4036,6 +4059,7 @@ input[type="range"]::-moz-range-thumb {
     color: var(--text-muted);
     font-size: 0.8rem;
 }
+.public-pagination[hidden] { display: none; }
 .public-pagination .btn { padding: 6px 12px; font-size: 0.8rem; }
 
 /* Private results link, example data and licence notices. */
@@ -4100,6 +4124,15 @@ input[type="range"]::-moz-range-thumb {
 #compoundsListBody a:focus-visible { text-decoration: underline; }
 .footer-license { max-width: 80ch; line-height: 1.6; }
 .session-link-card { max-width: 720px; }
+/* Short page: keep the footer at the bottom of the viewport instead of mid-screen. */
+.session-link-page {
+    display: flex;
+    flex-direction: column;
+}
+.session-link-page > main {
+    flex: 1 0 auto;
+    width: 100%;
+}
 .session-link-card form { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
 .session-link-status {
     display: flex;

@@ -173,6 +173,13 @@ def create_app(policy=None):
     def license_text():
         return send_file(ROOT/'LICENSE',mimetype='text/plain')
 
+    def format_elapsed(seconds):
+        """Same H:MM:SS / M:SS format as formatElapsed() in app.js."""
+        total=max(0,int(seconds))
+        hours,rest=divmod(total,3600)
+        minutes,secs=divmod(rest,60)
+        return f'{hours}:{minutes:02d}:{secs:02d}' if hours else f'{minutes}:{secs:02d}'
+
     def job_summary(sid):
         """Human-readable status of the newest computation in a session."""
         with runtime.connect() as db:
@@ -187,10 +194,11 @@ def create_app(policy=None):
             return 'queued',f'{name}: queued','The computation will start when server capacity is available.'
         if job['status'] in ('running','stopping'):
             if job['kind']=='optimization':
-                detail=f"Generation {int(progress.get('generation') or 0):,} of up to {int(progress.get('max_gen') or job['spec']['payload'].get('max_gen') or 0):,}."
+                detail=f"Generation {int(progress.get('generation') or 0):,} of up to {int(progress.get('max_gen') or job['spec']['payload'].get('max_gen') or 0):,}"
             else:
-                detail=progress.get('step_label') or 'Building the selectivity matrix.'
-            return 'running',f'{name}: running',detail
+                detail=progress.get('step_label') or 'Building the selectivity matrix'
+            elapsed=format_elapsed(time.time()-(job['started'] or job['created']))
+            return 'running',f'{name}: running',f'{detail} · {elapsed} elapsed'
         if job['status']=='complete':
             if job['kind']=='optimization':
                 return 'complete','Optimization: finished','The optimized library, Pareto front and charts are ready.'
@@ -449,6 +457,8 @@ def create_app(policy=None):
             data.update(status='running' if job['status'] in ('reserved','running','stopping') else 'complete' if job['status']=='complete' else 'error',run_revision=revision,error=job['error'] or '',stop_requested=job['status']=='stopping')
             if data['status']=='running':
                 data['elapsed_seconds']=max(0.0,time.time()-(job['started'] or job['created']))
+            elif data['status']=='complete':
+                data['elapsed_seconds']=(job['result'] or {}).get('elapsed_seconds')
         return data
 
     @app.get('/api/dataset-info')

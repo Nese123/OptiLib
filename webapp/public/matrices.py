@@ -78,7 +78,7 @@ def build(directory, kind, payload, upload, policy, checkpoint, progress):
                     for row in frame.itertuples(index=False):
                         smiles = clean_str(row.SMILES) or 'Missing_SMILES'
                         target = format_target_col(row.Target_Pref_Name,row.Target_Gene_Symbol,row.Target_ChEMBL_ID)
-                        record = {'Compound_Name':clean_str(row.Compound_Name), 'Molecule_ChEMBL_ID':clean_str(row.Molecule_ChEMBL_ID), 'InChIKey':clean_str(row.InChIKey), 'SMILES':smiles}
+                        record = {'Compound_Name':clean_str(row.Compound_Name), 'ChEMBL_ID':clean_str(row.ChEMBL_ID), 'InChIKey':clean_str(row.InChIKey), 'SMILES':smiles}
                         observations.append((smiles,target,float(row.Selectivity_Score)))
                         compounds.append((smiles,json.dumps(record)))
                     db.executemany('INSERT INTO observations VALUES (?,?,?)',observations)
@@ -109,7 +109,7 @@ def build(directory, kind, payload, upload, policy, checkpoint, progress):
                 checkpoint()
                 resolved = resolve_compounds([r[0] for r in rows],policy.chembl)
                 db.executemany('INSERT INTO compounds VALUES (?,?)', [(raw,json.dumps({
-                    'Compound_Name':raw,'Molecule_ChEMBL_ID':resolved[raw]['chembl_id'],
+                    'Compound_Name':raw,'ChEMBL_ID':resolved[raw]['chembl_id'],
                     'InChIKey':resolved[raw]['inchi_key'],'SMILES':resolved[raw]['smiles'] or 'Missing_SMILES',
                 })) for (raw,) in rows])
             db.commit()
@@ -186,14 +186,14 @@ def build(directory, kind, payload, upload, policy, checkpoint, progress):
                 if not records:
                     return
                 checkpoint()
-                mapping = {r['Compound_Name']:{'chembl_id':r['Molecule_ChEMBL_ID'],'inchi_key':r['InChIKey'],'smiles':r['SMILES'],'pref_name':r['Compound_Name']} for r in records}
+                mapping = {r['Compound_Name']:{'chembl_id':r['ChEMBL_ID'],'inchi_key':r['InChIKey'],'smiles':r['SMILES'],'pref_name':r['Compound_Name']} for r in records}
                 # Resolve finite prices without applying a per-batch fallback.
                 resolved_prices, counts = _resolve_affinity_prices(records,mapping,{'price_map':custom_prices}, fallback=False)
                 for source in price_counts:
                     price_counts[source] += counts[source]
                 for record,price in zip(records,resolved_prices):
                     prices[output_index] = price
-                    meta.execute('INSERT INTO compounds VALUES (?,?,?,?,?,?)',(output_index,record['Compound_Name'],record['Molecule_ChEMBL_ID'],record['InChIKey'],record['SMILES'],float(price) if np.isfinite(price) else None))
+                    meta.execute('INSERT INTO compounds VALUES (?,?,?,?,?,?)',(output_index,record['Compound_Name'],record['ChEMBL_ID'],record['InChIKey'],record['SMILES'],float(price) if np.isfinite(price) else None))
                     output_index += 1
                 records.clear()
                 custom_detail = f"Custom: {price_counts['custom']:,}, " if has_custom_price else ''

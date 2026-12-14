@@ -8,7 +8,7 @@
         content="OptiLib - An intelligent drug library optimization platform using NSGA-II to maximize target selectivity while minimizing cost.">
     <title>OptiLib - Drug Library Optimization</title>
     <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=3.4">
+    <link rel="stylesheet" href="/static/style.css?v=3.8">
     <script src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8" defer></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -626,10 +626,10 @@
                     profiles with precision.
                 </p>
                 {% if public_mode and has_example %}
-                <p class="section-subtitle">The charts below are illustrations.
-                    <a href="/example" target="_blank" rel="noopener" class="text-teal">Open the example results</a> to explore a real, fully
-                    interactive result computed for a panel of 40 human protein kinases
-                    <span style="white-space: nowrap;">(<a href="/static/example_results_targets.csv" download class="text-teal">target list</a>).</span></p>
+                <p class="section-subtitle example-note">The charts below are illustrations.
+                    <a href="/example" target="_blank" rel="noopener" class="text-teal">Open the example results</a> to explore a real,<br class="example-note-break">
+                    <span class="example-note-line">fully interactive result computed for a panel of 40 human protein kinases
+                    <span style="white-space: nowrap;">(<a href="/static/example_results_targets.xlsx" download class="text-teal">target list</a>).</span></span></p>
                 {% endif %}
             </div>
 

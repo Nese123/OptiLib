@@ -278,7 +278,7 @@ def _start_computation(s, target, args, kind, max_gen=0):
         if kind == "optimization":
             optimization.update(status="running", generation=0, max_gen=max_gen,
                                 error="", stop_requested=False, history=[],
-                                started_at=time.time())
+                                started_at=time.time(), finished_at=None)
         else:
             s.dataset_revision += 1
             s["dataset"]["ready"] = False
@@ -677,7 +677,7 @@ def _resolve_affinity_prices(meta_records, compounds_map, price_state):
         info = dict(compounds_map.get(compound, {}))
         # Row identifiers also match custom prices; resolved values are kept
         # where the row has none.
-        for key, column in (("chembl_id", "Molecule_ChEMBL_ID"), ("inchi_key", "InChIKey"),
+        for key, column in (("chembl_id", "ChEMBL_ID"), ("inchi_key", "InChIKey"),
                             ("smiles", "SMILES")):
             if row.get(column):
                 info[key] = row[column]
@@ -1408,7 +1408,7 @@ def _run_pipeline(sid, chembl_ids, selectivity_threshold, remove_targets=True, m
         compounds_found_final = df_raw["SMILES"].nunique()
 
         smiles_mapping = (
-            df_raw[["SMILES", "InChIKey", "MW", "Compound_Name", "Molecule_ChEMBL_ID"]]
+            df_raw[["SMILES", "InChIKey", "MW", "Compound_Name", "ChEMBL_ID"]]
             .dropna(subset=["SMILES"])
             .drop_duplicates(subset=["SMILES"])
         )
@@ -1453,8 +1453,8 @@ def _run_pipeline(sid, chembl_ids, selectivity_threshold, remove_targets=True, m
 
         if "Compound_Name" in final_export_df.columns:
             final_export_df = final_export_df.drop(columns=["Compound_Name"])
-        if "Molecule_ChEMBL_ID" in final_export_df.columns:
-            final_export_df = final_export_df.drop(columns=["Molecule_ChEMBL_ID"])
+        if "ChEMBL_ID" in final_export_df.columns:
+            final_export_df = final_export_df.drop(columns=["ChEMBL_ID"])
 
         final_export_df = final_export_df.merge(smiles_mapping, on="SMILES", how="left")
 
@@ -1467,10 +1467,10 @@ def _run_pipeline(sid, chembl_ids, selectivity_threshold, remove_targets=True, m
         # (invalid SMILES are coerced per row), then a median fallback, so no
         # compound counted in the step 1 summary is dropped here.
         meta_records = [
-            {"Compound_Name": _clean_str(name), "Molecule_ChEMBL_ID": _clean_str(chembl_id),
+            {"Compound_Name": _clean_str(name), "ChEMBL_ID": _clean_str(chembl_id),
              "InChIKey": _clean_str(inchikey), "SMILES": _clean_str(smiles)}
             for name, chembl_id, inchikey, smiles in zip(
-                final_export_df["Compound_Name"], final_export_df["Molecule_ChEMBL_ID"],
+                final_export_df["Compound_Name"], final_export_df["ChEMBL_ID"],
                 final_export_df["InChIKey"], final_export_df["SMILES"])
         ]
         prices, price_counts = _resolve_affinity_prices(meta_records, {}, price_state)
@@ -1605,7 +1605,7 @@ def _run_affinity_pipeline(sid, selectivity_threshold=0.5, remove_targets=True):
 
             meta_records.append({
                 "Compound_Name": str(cmpd),
-                "Molecule_ChEMBL_ID": chembl_id or "",
+                "ChEMBL_ID": chembl_id or "",
                 "InChIKey": inchi_key,
                 "SMILES": smiles,
             })
@@ -1728,9 +1728,10 @@ def optimization_status():
         if requested_run is not None and requested_run != s.run_revision:
             since = -1
         start = bisect_right(history, since, key=lambda row: row["generation"])
+        # Live while running, the total once complete, otherwise unknown.
         started_at = opt_st.get("started_at")
-        elapsed = (max(0.0, time.time() - started_at)
-                   if opt_st["status"] == "running" and started_at else None)
+        ended_at = {"running": time.time(), "complete": opt_st.get("finished_at")}.get(opt_st["status"])
+        elapsed = max(0.0, ended_at - started_at) if started_at and ended_at else None
         return {**opt_st, "run_revision": s.run_revision, "elapsed_seconds": elapsed,
                 "history": [dict(row) for row in history[start:]]}
 
@@ -1839,6 +1840,7 @@ def _run_nsga2(sid, weight_mean, allowed_miss_pct, mutation_multiplier, pop_size
         with s.lock:
             if (s.dataset_revision, s.run_revision) == revisions[:2]:
                 opt_st["status"] = "complete"
+                opt_st["finished_at"] = time.time()
 
     except StopOptimization:
         # Early stop: extract results from the callback's saved population snapshot
@@ -1901,6 +1903,7 @@ def _process_stopped_results(sid, cb, problem, max_price=None, *, revisions=None
     with s.lock:
         if (s.dataset_revision, s.run_revision) == revisions[:2]:
             opt_st["status"] = "complete"
+            opt_st["finished_at"] = time.time()
 
 
 def _prepare_solution(sid, res_X, res_F, index, matrix_file, problem, custom, revisions):

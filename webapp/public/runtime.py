@@ -421,6 +421,7 @@ class Runtime:
                 # New user data turns a copied example into the visitor's own session.
                 state.pop('example', None)
             db.execute('UPDATE sessions SET state=?, revision=revision+1,touched=? WHERE sid=?', (json.dumps(state, allow_nan=False), time.time(), row['sid']))
+            response = {**response, 'elapsed_seconds': max(0.0, time.time() - (row['started'] or row['created']))}
             db.execute("UPDATE jobs SET status='complete',result=?,reserved_bytes=0 WHERE id=?", (json.dumps(response, allow_nan=False), job))
             return True
 

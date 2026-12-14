@@ -141,7 +141,7 @@ into `<runtime>/example` when it starts on a server that has no example yet.
 
 After a ChEMBL or MolPort update, rebuild the example on the server so it matches
 the new data. The script runs a 40-kinase panel
-(`webapp/static/example_results_targets.csv`) through the real pipeline with the
+(`webapp/static/example_results_targets.xlsx`) through the real pipeline with the
 default settings and publishes the result to `<runtime>/example`. It uses its own
 temporary runtime, so it does not occupy the public computation slots, but it
 needs the same CPU and memory as a user job:

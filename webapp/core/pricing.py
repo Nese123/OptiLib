@@ -89,7 +89,7 @@ def _resolve_affinity_prices(meta_records, compounds_map, price_state, *, fallba
     for index, row in enumerate(meta_records):
         compound = row["Compound_Name"]
         info = {**compounds_map.get(compound, {}),
-                'chembl_id': row.get('Molecule_ChEMBL_ID', ''),
+                'chembl_id': row.get('ChEMBL_ID', ''),
                 'inchi_key': row.get('InChIKey', ''), 'smiles': row.get('SMILES', ''),
                 'pref_name': compound}
         price = _lookup_custom_price(compound, info, price_state)

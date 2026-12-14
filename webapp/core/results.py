@@ -52,7 +52,7 @@ def build_comparison(winning_matrix_df, problem, has_custom_affinity=False):
     for idx, row in winning_matrix_df.iterrows():
         name_str = clean_str(row.get("Compound_Name", ""))
         inchikey_str = clean_str(row.get("InChIKey", ""))
-        chembl_str = clean_str(row.get("Molecule_ChEMBL_ID", ""))
+        chembl_str = clean_str(row.get("ChEMBL_ID", ""))
         price = row.get("Price_USD_per_mg", 0.0)
 
         compounds_list.append({
@@ -91,10 +91,10 @@ def build_comparison(winning_matrix_df, problem, has_custom_affinity=False):
 
 
 def extract_compound_labels(df):
-    """Extract preferred compound labels for heatmap (Molecule_ChEMBL_ID -> InChIKey -> Compound_Name -> Index)."""
-    if "Molecule_ChEMBL_ID" in df.columns:
+    """Extract preferred compound labels for heatmap (ChEMBL_ID -> InChIKey -> Compound_Name -> Index)."""
+    if "ChEMBL_ID" in df.columns:
         labels = []
-        for i, val in enumerate(df["Molecule_ChEMBL_ID"]):
+        for i, val in enumerate(df["ChEMBL_ID"]):
             val_str = clean_str(val)
             if val_str:
                 labels.append(val_str)
