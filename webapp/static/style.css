@@ -209,10 +209,6 @@ textarea {
     transition: border-color var(--transition-fast);
 }
 
-.card:hover {
-    border-color: var(--border-active);
-}
-
 .card-title {
     font-size: 1.25rem;
     font-weight: 600;
@@ -749,11 +745,6 @@ input[type="number"]:focus {
     border-radius: var(--radius-md);
     border: 1px solid var(--border-card);
     text-align: center;
-}
-
-.stat-card:hover {
-    border-color: var(--border-active);
-    transform: translateY(-2px);
 }
 
 .stat-value {
@@ -1405,10 +1396,6 @@ input[type="number"]:focus {
     position: relative;
 }
 
-.viz-plot-card:hover {
-    border-color: var(--border-active);
-}
-
 .viz-plot-header {
     display: flex;
     justify-content: space-between;
@@ -1701,23 +1688,6 @@ input[type="number"]:focus {
     transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
 
-.setup-step-card:hover {
-    border-color: var(--border-active);
-    transform: translateY(-4px);
-}
-
-.setup-card-teal:hover {
-    border-color: rgba(18, 243, 185, 0.45);
-}
-
-.setup-card-purple:hover {
-    border-color: rgba(157, 124, 255, 0.45);
-}
-
-.setup-card-amber:hover {
-    border-color: rgba(255, 170, 51, 0.45);
-}
-
 .setup-card-top {
     display: flex;
     flex-direction: column;
@@ -1799,19 +1769,9 @@ input[type="number"]:focus {
     margin: auto 0;
 }
 
-.setup-dropzone-mock:hover {
-    border-color: var(--accent-teal);
-    background: rgba(18, 243, 185, 0.05);
-}
-
 .setup-dropzone-teal {
     border-color: rgba(18, 243, 185, 0.3);
     background: rgba(18, 243, 185, 0.02);
-}
-
-.setup-dropzone-teal:hover {
-    border-color: var(--accent-teal);
-    background: rgba(18, 243, 185, 0.05);
 }
 
 .setup-dropzone-teal .setup-dropzone-icon {
@@ -1823,11 +1783,6 @@ input[type="number"]:focus {
     background: rgba(157, 124, 255, 0.02);
 }
 
-.setup-dropzone-purple:hover {
-    border-color: var(--accent-purple);
-    background: rgba(157, 124, 255, 0.05);
-}
-
 .setup-dropzone-purple .setup-dropzone-icon {
     color: var(--accent-purple);
 }
@@ -1835,11 +1790,6 @@ input[type="number"]:focus {
 .setup-dropzone-amber {
     border-color: rgba(255, 170, 51, 0.3);
     background: rgba(255, 170, 51, 0.02);
-}
-
-.setup-dropzone-amber:hover {
-    border-color: var(--accent-orange);
-    background: rgba(255, 170, 51, 0.05);
 }
 
 .setup-dropzone-amber .setup-dropzone-icon {
@@ -2408,10 +2358,6 @@ input[type="number"]:focus {
     transition: border-color var(--transition-fast);
 }
 
-.opt-cockpit-chart-card:hover {
-    border-color: var(--border-active);
-}
-
 .opt-chart-card-header {
     display: flex;
     justify-content: space-between;
@@ -2525,11 +2471,6 @@ input[type="number"]:focus {
     transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
 
-.opt-budget-card:hover {
-    border-color: var(--border-active);
-    transform: translateY(-3px);
-}
-
 .opt-budget-card-header {
     display: flex;
     flex-direction: column;
@@ -2592,11 +2533,6 @@ input[type="number"]:focus {
     flex-direction: column;
     gap: 1.1rem;
     transition: border-color var(--transition-fast), background var(--transition-fast);
-}
-
-.opt-budget-panel:hover {
-    border-color: rgba(50, 196, 255, 0.3);
-    background: rgba(14, 14, 32, 0.8);
 }
 
 .opt-panel-filtered {
@@ -2817,11 +2753,6 @@ input[type="number"]:focus {
     transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
 
-.opt-advanced-card:hover {
-    border-color: var(--border-active);
-    transform: translateY(-3px);
-}
-
 .opt-adv-card-header {
     display: flex;
     flex-direction: column;
@@ -2883,11 +2814,6 @@ input[type="number"]:focus {
     flex-direction: column;
     gap: 0.9rem;
     transition: border-color var(--transition-fast), background var(--transition-fast);
-}
-
-.opt-adv-param-box:hover {
-    border-color: rgba(18, 243, 185, 0.35);
-    background: rgba(16, 16, 36, 0.75);
 }
 
 .opt-adv-param-top {
@@ -3201,11 +3127,6 @@ input[type="number"]:focus {
     border: 1px dashed rgba(157, 124, 255, 0.3);
     border-radius: var(--radius-md);
     transition: border-color var(--transition-fast), background-color var(--transition-fast);
-}
-
-.secondary-upload-card:hover {
-    border-color: rgba(157, 124, 255, 0.5);
-    background: rgba(157, 124, 255, 0.03);
 }
 
 .secondary-upload-header {
@@ -3700,10 +3621,6 @@ input[type="range"]::-moz-range-thumb {
 
     .card-title {
         font-size: 1.1rem;
-    }
-
-    .card:hover {
-        transform: none;
     }
 
     /* Params grid → single column on tablets */
