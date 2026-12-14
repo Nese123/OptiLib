@@ -191,20 +191,20 @@ def create_app(policy=None):
         progress=job['progress'] or {}
         name='Optimization' if job['kind']=='optimization' else 'Selectivity matrix'
         if job['status']=='reserved':
-            return 'queued',f'{name}: queued','The computation will start when server capacity is available.'
+            return 'queued',f'{name}: Queued','The computation will start when server capacity is available.'
         if job['status'] in ('running','stopping'):
             if job['kind']=='optimization':
                 detail=f"Generation {int(progress.get('generation') or 0):,} of up to {int(progress.get('max_gen') or job['spec']['payload'].get('max_gen') or 0):,}"
             else:
                 detail=progress.get('step_label') or 'Building the selectivity matrix'
             elapsed=format_elapsed(time.time()-(job['started'] or job['created']))
-            return 'running',f'{name}: running',f'{detail} · {elapsed} elapsed'
+            return 'running',f'{name}: Running',f'{detail} · {elapsed} elapsed'
         if job['status']=='complete':
             if job['kind']=='optimization':
-                return 'complete','Optimization: finished','The optimized library, Pareto front and charts are ready.'
+                return 'complete','Optimization: Finished','The optimized library, Pareto front and charts are ready.'
             info=(job['result'] or {})
-            return 'complete','Selectivity matrix: ready',f"{int(info.get('num_drugs') or 0):,} compounds × {int(info.get('num_targets') or 0):,} targets. Open the session to run the optimization."
-        return 'error',f'{name}: stopped',job['error'] or 'The computation did not finish.'
+            return 'complete','Selectivity matrix: Ready',f"{int(info.get('num_drugs') or 0):,} compounds × {int(info.get('num_targets') or 0):,} targets. Open the session to run the optimization."
+        return 'error',f'{name}: Stopped',job['error'] or 'The computation did not finish.'
 
     def link_page(status,title,detail,*,action=None,button=None,code=200,heading='Your OptiLib results',note=True):
         return render_template('session_link.html',status=status,title=title,detail=detail,action=action,
@@ -228,7 +228,7 @@ def create_app(policy=None):
                              f'Sessions are deleted {retention_days} days after their last visit, or earlier when the server needs space. Start a new optimization instead.',
                              code=404)
         status,title,detail=job_summary(linked['sid'])
-        return link_page(status,title,detail,action=request.path,button='Open this session')
+        return link_page(status,title,detail,action=request.path,button='Open This Session')
 
     @app.post('/r/<token>')
     @limiter.limit('20 per minute')
@@ -475,8 +475,9 @@ def create_app(policy=None):
     def reset():
         runtime.retire(current()['sid'])
         g.pop('optilib_session',None);session.pop('sid',None)
-        current()
-        return {'status':'reset'}
+        # The page stays loaded across a reset, so hand it the new session's
+        # link: the one it rendered now points at a retired session.
+        return {'status':'reset','results_url':url_for('results_link',token=links.dumps(current()['sid']),_external=True)}
 
     @app.post('/api/reset-opt')
     def reset_opt():

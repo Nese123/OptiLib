@@ -76,7 +76,7 @@ class ResultsLinkTests(unittest.TestCase):
 
         status = visitor.get(self.path)
         self.assertEqual(status.status_code, 200)
-        self.assertIn('Open this session', status.text)
+        self.assertIn('Open This Session', status.text)
         with visitor.session_transaction() as session:
             self.assertEqual(session['sid'], own_sid)
 
@@ -92,6 +92,22 @@ class ResultsLinkTests(unittest.TestCase):
         self.assertEqual(info.headers['X-Optilib-Session'], self.sid)
         self.assertTrue(info.json['ready'])
 
+    def test_reset_returns_link_to_the_new_session(self):
+        # The page is not reloaded after Start over; it must replace the
+        # rendered link, which now points at the retired session.
+        csrf = re.search(r'name="csrf-token" content="([^"]+)"', self.client.get('/optimize').text).group(1)
+        reset = self.client.post('/api/reset', headers={'X-CSRFToken': csrf})
+        self.assertEqual(reset.status_code, 200, reset.json)
+        new_sid = reset.headers['X-Optilib-Session']
+        self.assertNotEqual(new_sid, self.sid)
+        self.assertEqual(self.client.get(self.path).status_code, 404)
+        new_path = '/' + reset.json['results_url'].split('/', 3)[3]
+        self.assertNotEqual(new_path, self.path)
+        self.give_data(new_sid)
+        status = self.client.get(new_path)
+        self.assertEqual(status.status_code, 200)
+        self.assertIn('Open This Session', status.text)
+
     def test_tampered_retired_and_expired_links(self):
         visitor = self.app.test_client()
         self.assertEqual(visitor.get('/r/not-a-token').status_code, 404)
@@ -99,21 +115,21 @@ class ResultsLinkTests(unittest.TestCase):
         self.runtime.retire(self.sid)
         expired = visitor.get(self.path)
         self.assertEqual(expired.status_code, 404)
-        self.assertNotIn('Open this session', expired.text)
+        self.assertNotIn('Open This Session', expired.text)
 
     def test_status_page_reports_running_and_finished_jobs(self):
         self.assertIn('No computation started yet', self.app.test_client().get(self.path).text)
         self.give_data()
         job = self.runtime.admit(self.sid, 'ip', 'optimization', {'max_gen': 10}, reserve=1)
-        self.assertIn('Optimization: queued', self.app.test_client().get(self.path).text)
+        self.assertIn('Optimization: Queued', self.app.test_client().get(self.path).text)
         with self.runtime.connect() as db:
             db.execute("UPDATE jobs SET status='running',started=?,progress=? WHERE id=?",
                        (time.time() - 125, json.dumps({'generation': 2, 'max_gen': 10}), job))
         running = self.app.test_client().get(self.path).text
-        self.assertIn('Optimization: running', running)
+        self.assertIn('Optimization: Running', running)
         self.assertRegex(running, r'Generation 2 of up to 10 · 2:0[5-9] elapsed')
         self.assertTrue(self.runtime.complete(job, {}, {'status': 'complete'}))
-        self.assertIn('Optimization: finished', self.app.test_client().get(self.path).text)
+        self.assertIn('Optimization: Finished', self.app.test_client().get(self.path).text)
         status = self.client.get('/api/status').json
         self.assertEqual(status['status'], 'complete')
         self.assertAlmostEqual(status['elapsed_seconds'], 125, delta=5)

@@ -2410,7 +2410,11 @@ $('#runAgainBtn').addEventListener('click', () => {
 async function resetAllState() {
     try {
         const response = await fetch('/api/reset', { method: 'POST' });
-        if (!response.ok) throw new Error((await response.json()).error || 'Reset failed');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Reset failed');
+        // Public mode: the reset started a new session, so the old link would show "expired".
+        const linkInput = $('#resultsLinkInput');
+        if (linkInput && data.results_url) linkInput.value = data.results_url;
     } catch (err) {
         showError(currentStep === 2 ? $('#pipelineError') : optError, err.message);
         return;
