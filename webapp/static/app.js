@@ -1355,6 +1355,8 @@ function renderAffinityFiles() {
                     yesBtn.style.minWidth = '40px';
                     yesBtn.textContent = 'Yes';
                     yesBtn.onclick = async () => {
+                        showRemovingState(item, 'Removing compound...');
+                        let removed = false;
                         try {
                             const res = await fetch('/api/remove-affinity-compound', {
                                 method: 'POST',
@@ -1363,6 +1365,7 @@ function renderAffinityFiles() {
                             });
                             const resData = await parseJsonResponse(res);
                             if (res.ok && Array.isArray(resData.all_files)) {
+                                removed = true;
                                 applyUploadResponse('affinity', resData);
                                 if (resData.num_compounds === 0 || resData.num_targets === 0) {
                                     uploadedAffinityFilesData = [];
@@ -1370,6 +1373,7 @@ function renderAffinityFiles() {
                                 }
                             }
                         } catch (e) { }
+                        announceStatus(removed ? 'Compound removed.' : 'Could not remove the compound.');
                         resetOptSettingsToDefault();
                         renderAffinityFiles();
                     };
@@ -1428,6 +1432,8 @@ function renderAffinityFiles() {
                     yesBtn.style.minWidth = '40px';
                     yesBtn.textContent = 'Yes';
                     yesBtn.onclick = async () => {
+                        showRemovingState(item, 'Removing target...');
+                        let removed = false;
                         try {
                             const res = await fetch('/api/remove-affinity-target', {
                                 method: 'POST',
@@ -1436,6 +1442,7 @@ function renderAffinityFiles() {
                             });
                             const resData = await parseJsonResponse(res);
                             if (res.ok && Array.isArray(resData.all_files)) {
+                                removed = true;
                                 applyUploadResponse('affinity', resData);
                                 if (resData.num_compounds === 0 || resData.num_targets === 0) {
                                     uploadedAffinityFilesData = [];
@@ -1443,6 +1450,7 @@ function renderAffinityFiles() {
                                 }
                             }
                         } catch (e) { }
+                        announceStatus(removed ? 'Target removed.' : 'Could not remove the target.');
                         resetOptSettingsToDefault();
                         renderAffinityFiles();
                     };
@@ -1476,6 +1484,27 @@ function renderAffinityFiles() {
         thresholdControl.style.display = 'none';
         buildMatrixBtn.disabled = true;
     }
+}
+
+// Replaces a list row with a progress message while its removal request runs.
+function showRemovingState(item, text) {
+    item.innerHTML = '';
+    const msg = document.createElement('span');
+    msg.className = 'target-list-removing';
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner spinner-sm';
+    const label = document.createElement('span');
+    label.textContent = text;
+    msg.appendChild(spinner);
+    msg.appendChild(label);
+    item.appendChild(msg);
+    announceStatus(text);
+}
+
+// Screen readers announce text changes in the page's hidden #removalStatus region.
+function announceStatus(text) {
+    const region = $('#removalStatus');
+    if (region) region.textContent = text;
 }
 
 // Build Matrix button

@@ -363,6 +363,31 @@ textarea {
     opacity: 1;
 }
 
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.target-list-removing {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.spinner.spinner-sm {
+    width: 12px;
+    height: 12px;
+}
+
 /* ─── Threshold Control ─── */
 .threshold-control {
     margin-top: 1.5rem;
@@ -1742,7 +1767,6 @@ input[type="number"]:focus {
     flex-direction: column;
     gap: 1.5rem;
     box-shadow: var(--shadow-card);
-    transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .setup-card-top {
@@ -2198,11 +2222,6 @@ input[type="number"]:focus {
     flex-direction: column;
     gap: 1.25rem;
     box-shadow: var(--shadow-card);
-    transition: border-color var(--transition-fast);
-}
-
-.opt-cockpit-panel:hover {
-    border-color: var(--border-active);
 }
 
 .opt-panel-header {
@@ -2412,7 +2431,6 @@ input[type="number"]:focus {
     flex-direction: column;
     gap: 1.25rem;
     box-shadow: var(--shadow-card);
-    transition: border-color var(--transition-fast);
 }
 
 .opt-chart-card-header {
@@ -2525,7 +2543,6 @@ input[type="number"]:focus {
     gap: 1.75rem;
     margin-bottom: 2.75rem;
     box-shadow: var(--shadow-card);
-    transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .opt-budget-card-header {
@@ -2594,10 +2611,6 @@ input[type="number"]:focus {
 
 .opt-panel-filtered {
     border-color: rgba(157, 124, 255, 0.22);
-}
-
-.opt-panel-filtered:hover {
-    border-color: rgba(157, 124, 255, 0.45);
 }
 
 .opt-budget-panel-top {
@@ -2807,7 +2820,6 @@ input[type="number"]:focus {
     flex-direction: column;
     gap: 1.75rem;
     box-shadow: var(--shadow-card);
-    transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .opt-adv-card-header {

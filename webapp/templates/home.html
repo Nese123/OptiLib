@@ -8,7 +8,7 @@
         content="OptiLib - An intelligent drug library optimization platform using NSGA-II to maximize target selectivity while minimizing cost.">
     <title>OptiLib - Drug Library Optimization</title>
     <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=3.8">
+    <link rel="stylesheet" href="/static/style.css?v=3.10">
     <script src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8" defer></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -838,7 +838,9 @@
                 <strong>Privacy.</strong> No login, registration or email address is required. Uploaded data and
                 results are visible only to you and to anyone you share your private results link with{% if public_mode %},
                 and are deleted {{ retention_days }} days after your last visit{% endif %}. OptiLib sets a single
-                session cookie and uses no tracking or third-party cookies.
+                session cookie, which expires when you close your browser, and uses no tracking or third-party cookies.
+                Your optimization settings are remembered in your browser's local storage so they are filled in on
+                your next visit; they stay on your device and are never shared.
             </p>
         </div>
     </section>

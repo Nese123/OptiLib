@@ -72,8 +72,13 @@ test('affinity target labels survive storage and removal sends the original iden
     context.renderAffinityFiles();
     rows = node('#affinityTargetList').children;
     assert.equal(rows[0].children[0].textContent, 'P04626 -> Receptor kinase (ERBB2)');
-    rows[0].children[1].onclick();
-    await rows[0].children[1].children[0].onclick();
+    const row = rows[0];
+    row.children[1].onclick();
+    const removal = row.children[1].children[0].onclick();
+    assert.equal(row.children[0].children[1].textContent, 'Removing target...');
+    assert.equal(node('#removalStatus').textContent, 'Removing target...');
+    await removal;
+    assert.equal(node('#removalStatus').textContent, 'Target removed.');
     assert.deepEqual(requests, [{url: '/api/remove-affinity-target', body: {target: 'P04626'}}]);
 });
 
