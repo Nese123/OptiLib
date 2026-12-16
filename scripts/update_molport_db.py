@@ -29,6 +29,30 @@ REQUIRED_COLUMNS = ("MOLPORTID", "INCHIKEY", "SMILES_CANONICAL", "PRICERANGE_1MG
 # Catalogue IDs look like Molport-000-000-274. Anything else is rejected rather
 # than stored: fabricated identifiers cannot be matched by a later removal.
 MOLPORT_ID = re.compile(r"^Molport-\d{3}(?:-\d{3})+$")
+# Price source marker used in place of a catalogue identifier. Keep in step with
+# MOLPRICE_SOURCE in webapp/core/pricing.py.
+MOLPRICE_SOURCE = "MolPrice"
+# Every MolPrice row carries that one marker instead of its own identifier, so a
+# plain UNIQUE constraint is impossible; a partial index exempts them while still
+# making a duplicate catalogue identifier an error. ON CONFLICT can target a
+# partial index only by repeating its predicate exactly, so both the index and
+# the upsert below are built from this one string.
+UNIQUE_INDEX_NAME = "idx_molportid_listed"
+LISTED_ONLY = f"MOLPORTID != '{MOLPRICE_SOURCE}'"
+UNIQUE_INDEX_SQL = (
+    f"CREATE UNIQUE INDEX {UNIQUE_INDEX_NAME} ON compounds(MOLPORTID) "
+    f"WHERE {LISTED_ONLY}"
+)
+# A feed row either adds a compound or refreshes the one already on record. A
+# band the feed omits leaves any price already stored untouched.
+UPSERT_SQL = f"""
+    INSERT INTO compounds (MOLPORTID, INCHIKEY, SMILES_CANONICAL, PRICE_1MG)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(MOLPORTID) WHERE {LISTED_ONLY}
+    DO UPDATE SET INCHIKEY = excluded.INCHIKEY,
+                  SMILES_CANONICAL = excluded.SMILES_CANONICAL,
+                  PRICE_1MG = COALESCE(excluded.PRICE_1MG, PRICE_1MG)
+"""
 
 
 def normalise_molport_id(molport_id):
@@ -39,6 +63,54 @@ def normalise_molport_id(molport_id):
     if molport_id.lower().startswith("molport-"):
         return "Molport-" + molport_id[len("molport-"):]
     return molport_id
+
+
+def connect_for_update(db_path):
+    """Open the database for writing without changing how readers reach it.
+
+    The served copies are mounted read-only (see docker-compose.yml), and a
+    read-only connection to a WAL database has to create its -shm sidecar, so
+    it fails with "attempt to write a readonly database". journal_mode is
+    persistent, so switching to WAL here would break every price lookup in the
+    app containers from the next monthly run onwards;
+    scripts/prepare_readonly_databases.py sets DELETE for the same reason.
+    """
+    conn = sqlite3.connect(str(db_path), timeout=120.0)
+    conn.execute("PRAGMA journal_mode=DELETE;")
+    conn.execute("PRAGMA busy_timeout = 60000;")
+    return conn
+
+
+def ensure_unique_index(db_conn):
+    """Create the constraint the upsert targets, if it is not there yet.
+
+    Without it a duplicate catalogue identifier is silently storable -- which is
+    how 'INSERT OR IGNORE' came to ignore nothing -- and ON CONFLICT has no
+    constraint to name, so process_additions could not even be prepared.
+    """
+    present = db_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?",
+        (UNIQUE_INDEX_NAME,),
+    ).fetchone()
+    if present:
+        return False
+
+    duplicates = db_conn.execute(
+        f"SELECT count(*) FROM (SELECT MOLPORTID FROM compounds WHERE {LISTED_ONLY} "
+        "GROUP BY MOLPORTID HAVING count(*) > 1)"
+    ).fetchone()[0]
+    if duplicates:
+        # Creating the index would fail anyway; say why, rather than letting
+        # SQLite report a bare constraint violation.
+        raise ValueError(
+            f"Cannot create {UNIQUE_INDEX_NAME}: {duplicates} catalogue "
+            "identifier(s) appear on more than one row. Remove the duplicates "
+            "first (scripts/sync_molport_catalogue.py reconciles the table "
+            "against a full catalogue export)."
+        )
+    print(f"Creating {UNIQUE_INDEX_NAME} to keep catalogue identifiers unique...")
+    db_conn.execute(UNIQUE_INDEX_SQL)
+    return True
 
 
 def parse_price(band, unknown_bands):
@@ -151,9 +223,17 @@ def process_removals(db_conn, removed_file_gz):
 
 def process_additions(db_conn, added_file_gz):
     print(f"Processing additions from {added_file_gz.name}...")
+    # The upsert below names this constraint, so guarantee it here rather than
+    # leaving every caller to remember: without it the statement cannot even be
+    # prepared. Creating it joins the caller's transaction, so a later failure
+    # rolls it back along with everything else.
+    ensure_unique_index(db_conn)
     cursor = db_conn.cursor()
 
-    inserted = updated = rejected = 0
+    # The upsert reports the same row count whether it added or refreshed a
+    # compound, so the split is taken from how far the table grew.
+    rows_before = cursor.execute("SELECT count(*) FROM compounds").fetchone()[0]
+    processed = rejected = 0
     unknown_bands = set()
     with gzip.open(added_file_gz, 'rt', encoding='utf-8', newline='') as f:
         # The feed is a tab-separated table with a header. IUPAC names contain
@@ -186,24 +266,10 @@ def process_additions(db_conn, added_file_gz):
             smiles = row[column["SMILES_CANONICAL"]].strip() or None
             price = parse_price(row[column["PRICERANGE_1MG"]], unknown_bands)
 
-            # The table has no unique constraint to upsert against, so re-running
-            # a month's feed updates in place instead of duplicating rows. A band
-            # the feed omits leaves any price already on record untouched.
-            cursor.execute("""
-                UPDATE compounds SET INCHIKEY = ?, SMILES_CANONICAL = ?,
-                       PRICE_1MG = COALESCE(?, PRICE_1MG)
-                WHERE MOLPORTID = ?
-            """, (inchikey, smiles, price, molport_id))
-            if cursor.rowcount:
-                updated += 1
-            else:
-                cursor.execute("""
-                    INSERT INTO compounds (MOLPORTID, INCHIKEY, SMILES_CANONICAL, PRICE_1MG)
-                    VALUES (?, ?, ?, ?)
-                """, (molport_id, inchikey, smiles, price))
-                inserted += 1
-            if (inserted + updated) % 10000 == 0:
-                print(f"Processed {inserted + updated} added compounds...")
+            cursor.execute(UPSERT_SQL, (molport_id, inchikey, smiles, price))
+            processed += 1
+            if processed % 10000 == 0:
+                print(f"Processed {processed} added compounds...")
 
     if unknown_bands:
         print(f"Warning: left unpriced, unrecognised price band(s): "
@@ -211,8 +277,10 @@ def process_additions(db_conn, added_file_gz):
     if rejected:
         print(f"Warning: rejected {rejected} row(s) with a malformed catalogue ID "
               f"or column count.", file=sys.stderr)
-    print(f"Total processed {inserted + updated} additions "
-          f"({inserted} inserted, {updated} updated).")
+    rows_after = cursor.execute("SELECT count(*) FROM compounds").fetchone()[0]
+    inserted = rows_after - rows_before
+    print(f"Total processed {processed} additions "
+          f"({inserted} inserted, {processed - inserted} updated).")
 
 def main():
     if not DB_PATH.exists():
@@ -231,10 +299,8 @@ def main():
         print("FTP connection closed.")
         
         print(f"Connecting to database {DB_PATH}...")
-        conn = sqlite3.connect(str(DB_PATH), timeout=120.0)
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA busy_timeout = 60000;")
-        
+        conn = connect_for_update(DB_PATH)
+
         try:
             if removed_file and removed_file.exists():
                 process_removals(conn, removed_file)

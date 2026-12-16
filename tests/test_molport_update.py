@@ -43,7 +43,9 @@ def row(molport_id, inchikey, canonical, band, kekule="C1=CC=CC=C1"):
     return [values[name] for name in HEADER]
 
 
-class MolportFeedTests(unittest.TestCase):
+class FeedFixture:
+    """A temporary database and a writer for synthetic feed files."""
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -69,6 +71,9 @@ class MolportFeedTests(unittest.TestCase):
             for molport_id, inchikey, canonical, price in self.connection.execute(
                 "SELECT MOLPORTID, INCHIKEY, SMILES_CANONICAL, PRICE_1MG FROM compounds")
         }
+
+
+class MolportFeedTests(FeedFixture, unittest.TestCase):
 
     def test_identifiers_and_prices_come_from_their_named_columns(self):
         """The catalogue ID is read, never inferred from the shorter SMILES."""
@@ -154,3 +159,114 @@ class MolportFeedTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UniqueIndexTests(FeedFixture, unittest.TestCase):
+    """The partial unique index the upsert in process_additions targets."""
+
+    def index_sql(self):
+        row = self.connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+            (update_molport_db.UNIQUE_INDEX_NAME,),
+        ).fetchone()
+        return row[0] if row else None
+
+    def test_additions_create_the_index_when_it_is_missing(self):
+        self.assertIsNone(self.index_sql())
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-001", "AFUINDSZAZZUIP-UHFFFAOYSA-N", "c1ccccc1", "< 50"),
+        ]))
+        self.connection.commit()
+        self.assertIn("UNIQUE", self.index_sql().upper())
+
+    def test_ensuring_the_index_twice_is_a_no_op(self):
+        self.assertTrue(update_molport_db.ensure_unique_index(self.connection))
+        self.assertFalse(update_molport_db.ensure_unique_index(self.connection))
+
+    def test_a_duplicate_catalogue_identifier_is_rejected(self):
+        update_molport_db.ensure_unique_index(self.connection)
+        self.connection.execute(
+            "INSERT INTO compounds VALUES ('Molport-000-000-001', 'IK-A', 'c1ccccc1', 25.0)")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.connection.execute(
+                "INSERT INTO compounds VALUES ('Molport-000-000-001', 'IK-A', 'c1ccccc1', 25.0)")
+
+    def test_molprice_rows_are_exempt_from_the_constraint(self):
+        update_molport_db.ensure_unique_index(self.connection)
+        self.connection.executemany(
+            "INSERT INTO compounds VALUES ('MolPrice', ?, ?, ?)",
+            [("IK-B", "CCO", 7.5), ("IK-C", "CCC", 3.0), ("IK-D", "CCCC", 1.25)],
+        )
+        self.connection.commit()
+        self.assertEqual(self.connection.execute(
+            "SELECT count(*) FROM compounds WHERE MOLPORTID = 'MolPrice'"
+        ).fetchone()[0], 3)
+
+    def test_existing_duplicates_abort_with_an_explanation(self):
+        self.connection.executemany(
+            "INSERT INTO compounds VALUES ('Molport-000-000-001', ?, ?, ?)",
+            [("IK-A", "c1ccccc1", 25.0), ("IK-A", "c1ccccc1", 75.0)],
+        )
+        self.connection.commit()
+        with self.assertRaises(ValueError) as caught:
+            update_molport_db.ensure_unique_index(self.connection)
+        self.assertIn("more than one row", str(caught.exception))
+        self.assertIsNone(self.index_sql())
+
+    def test_upsert_refreshes_a_compound_without_duplicating_it(self):
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-001", "IK-OLD", "c1ccccc1", "< 50"),
+        ]))
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-001", "IK-NEW", "CCO", "250 - 500"),
+        ]))
+        self.connection.commit()
+        self.assertEqual(self.stored(), {
+            "Molport-000-000-001": ("IK-NEW", "CCO", 375.0),
+        })
+
+    def test_upsert_keeps_a_stored_price_when_the_feed_sends_null(self):
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-001", "IK-A", "c1ccccc1", "250 - 500"),
+        ]))
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-001", "IK-A", "c1ccccc1", "null"),
+        ]))
+        self.connection.commit()
+        self.assertEqual(self.stored()["Molport-000-000-001"][2], 375.0)
+
+    def test_the_index_predicate_and_the_upsert_predicate_match(self):
+        # ON CONFLICT can target a partial index only if its WHERE clause is
+        # repeated exactly, so both must come from the same string.
+        self.assertIn(update_molport_db.LISTED_ONLY, update_molport_db.UNIQUE_INDEX_SQL)
+        self.assertIn(update_molport_db.LISTED_ONLY, update_molport_db.UPSERT_SQL)
+
+
+class ConnectionTests(unittest.TestCase):
+    """The updater must not change how the read-only readers reach the file."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.path = Path(self.directory.name) / "molport.db"
+
+    def test_the_updater_never_leaves_the_database_in_wal_mode(self):
+        # The served copies are mounted read-only, and a read-only connection
+        # to a WAL database cannot create its -shm sidecar.
+        seeded = sqlite3.connect(self.path)
+        seeded.execute("PRAGMA journal_mode=WAL")
+        seeded.execute("CREATE TABLE compounds (MOLPORTID TEXT, PRICE_1MG REAL)")
+        seeded.commit()
+        seeded.close()
+
+        connection = update_molport_db.connect_for_update(self.path)
+        self.addCleanup(connection.close)
+        self.assertEqual(
+            connection.execute("PRAGMA journal_mode").fetchone()[0], "delete")
+
+    def test_a_busy_timeout_is_set(self):
+        sqlite3.connect(self.path).close()
+        connection = update_molport_db.connect_for_update(self.path)
+        self.addCleanup(connection.close)
+        self.assertGreater(
+            connection.execute("PRAGMA busy_timeout").fetchone()[0], 0)
