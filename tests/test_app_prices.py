@@ -130,5 +130,67 @@ class AffinityPriceTests(unittest.TestCase):
         self.assertEqual(len({baseline, *variants}), 4)
 
 
+class MolportSourcePrecedenceTests(unittest.TestCase):
+    """molport.db holds MolPrice predictions beside real listings for the same
+    InChIKey, so a listed price must never be blended with an approximated one."""
+
+    ROWS = [
+        # Real listing and a prediction: the listing alone sets the price.
+        ("LISTED-ONE", "Molport-001-000-001", 10.),
+        ("LISTED-ONE", "MolPrice", 999.),
+        # Several listings and a prediction: median of the listings only.
+        ("LISTED-TWO", "Molport-001-000-002", 20.),
+        ("LISTED-TWO", "Molport-001-000-003", 30.),
+        ("LISTED-TWO", "MolPrice", 999.),
+        # No listing at all: the prediction is used and reported as such.
+        ("PREDICTED", "MolPrice", 7.5),
+        ("PREDICTED-TWO", "MolPrice", 2.),
+        ("PREDICTED-TWO", "MolPrice", 4.),
+        # A listing without a price cannot outrank a usable prediction.
+        ("UNPRICED", "Molport-001-000-004", None),
+        ("UNPRICED", "MolPrice", 5.),
+        ("NO-PRICE", "Molport-001-000-005", None),
+    ]
+
+    def database(self):
+        import sqlite3
+        import tempfile
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        connection = sqlite3.connect(Path(directory.name) / "molport.db")
+        with connection:
+            connection.execute("CREATE TABLE compounds(MOLPORTID TEXT, INCHIKEY TEXT, PRICE_1MG REAL)")
+            connection.executemany(
+                "INSERT INTO compounds (INCHIKEY, MOLPORTID, PRICE_1MG) VALUES (?,?,?)", self.ROWS)
+        connection.close()
+        return Path(directory.name)
+
+    def check(self, module):
+        keys = ["LISTED-ONE", "LISTED-TWO", "PREDICTED", "PREDICTED-TWO",
+                "UNPRICED", "NO-PRICE", "ABSENT"]
+        with patch.object(module, "DATABASE_DIR", self.database()):
+            prices, sources = module._lookup_molport_prices(keys)
+        resolved = {}
+        for key in keys:
+            price = prices.get(key)
+            if price is not None and np.isfinite(price):
+                approximated = sources.get(key) == "MolPrice"
+                resolved[key] = (price, "molprice" if approximated else "molport")
+        self.assertEqual(resolved, {
+            "LISTED-ONE": (10., "molport"),
+            "LISTED-TWO": (25., "molport"),
+            "PREDICTED": (7.5, "molprice"),
+            "PREDICTED-TWO": (3., "molprice"),
+            "UNPRICED": (5., "molprice"),
+        })
+
+    def test_public_core_prefers_listed_prices(self):
+        from webapp.core import pricing
+        self.check(pricing)
+
+    def test_legacy_app_prefers_listed_prices(self):
+        self.check(app_module)
+
+
 if __name__ == "__main__":
     unittest.main()

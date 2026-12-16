@@ -374,6 +374,27 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(error.exception.status,413)
         self.assertEqual(before,self.runtime.state(self.sid))
 
+    def test_non_numeric_parameters_are_bad_requests_not_server_errors(self):
+        """null and JSON arrays/objects reach float() in integer()/number()."""
+        self.dataset()
+        for body in ({'selectivity_threshold':None},{'selectivity_threshold':[]},
+                     {'selectivity_threshold':{}}):
+            response=self.client.post('/api/build-matrix-from-affinity',json=body)
+            self.assertEqual(response.status_code,400,(body,response.json))
+            self.assertNotIn('request_id',response.json)
+        for body in ({'weight_mean':None},{'allowed_miss_pct':None},{'ftol':None},
+                     {'mutation_multiplier':None},{'weight_mean':[]},{'max_price':[]},
+                     {'pop_size':[]},{'max_gen':{}},{'term_period':['x']}):
+            response=self.client.post('/api/run',json=body)
+            self.assertEqual(response.status_code,400,(body,response.json))
+            self.assertNotIn('request_id',response.json)
+        for body in ({'chembl_ids':['CHEMBL1'],'selectivity_threshold':None},
+                     {'chembl_ids':['CHEMBL1'],'matched_count':[]}):
+            response=self.client.post('/api/build-matrix',json=body)
+            self.assertEqual(response.status_code,400,(body,response.json))
+        # Absent keys still fall back to their documented defaults.
+        self.assertEqual(self.client.post('/api/run',json={}).status_code,202)
+
 
 class UploadArchiveTests(unittest.TestCase):
     def test_expansion_and_legacy_rejections(self):

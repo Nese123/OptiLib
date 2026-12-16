@@ -36,7 +36,12 @@ def integer(value, default, low, high):
         return default
     if isinstance(value,bool):
         raise ValueError('Expected an integer.')
-    number = float(value)
+    # null and JSON arrays/objects are rejected as bad requests, not as
+    # unhandled server errors: only ValueError is mapped to 400.
+    try:
+        number = float(value)
+    except (TypeError,ValueError):
+        raise ValueError('Expected an integer.') from None
     if not math.isfinite(number) or not number.is_integer() or not low <= number <= high:
         raise ValueError(f'Expected an integer between {low} and {high}.')
     return int(number)
@@ -46,7 +51,10 @@ def number(body,key,default,low=None,high=None):
     value = body.get(key,default)
     if isinstance(value,bool):
         raise ValueError(f'{key} must be a finite number.')
-    value = float(value)
+    try:
+        value = float(value)
+    except (TypeError,ValueError):
+        raise ValueError(f'{key} must be a finite number.') from None
     if not math.isfinite(value) or (low is not None and value<low) or (high is not None and value>high):
         raise ValueError(f'{key} is outside the allowed range.')
     return value

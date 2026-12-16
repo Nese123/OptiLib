@@ -761,6 +761,8 @@ function renderPriceFiles() {
                     yesBtn.style.minWidth = '40px';
                     yesBtn.textContent = 'Yes';
                     yesBtn.onclick = async () => {
+                        showRemovingState(item, 'Removing compound...');
+                        let removed = false;
                         try {
                             const res = await fetch('/api/remove-price-compound', {
                                 method: 'POST',
@@ -769,6 +771,7 @@ function renderPriceFiles() {
                             });
                             const resData = await parseJsonResponse(res);
                             if (res.ok) {
+                                removed = true;
                                 if (Array.isArray(resData.all_files)) {
                                     applyUploadResponse('price', resData);
                                 }
@@ -778,6 +781,7 @@ function renderPriceFiles() {
                                 }
                             }
                         } catch (e) { }
+                        announceStatus(removed ? 'Compound removed.' : 'Could not remove the compound.');
                         renderPriceFiles();
                     };
 

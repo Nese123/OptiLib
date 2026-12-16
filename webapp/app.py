@@ -170,6 +170,11 @@ def get_chembl_db_path() -> Path:
     return DATABASE_DIR / "chembl_37.db"
 
 
+# molport.db stores MolPrice predictions alongside real listings, marked by
+# this sentinel in place of a vendor catalogue ID.
+MOLPRICE_SOURCE = "MolPrice"
+
+
 # ═══════════════════════════════════════════════════════════════
 #  SESSION-SCOPED STATE & INACTIVITY CLEANER
 # ═══════════════════════════════════════════════════════════════
@@ -654,14 +659,23 @@ def _lookup_molport_prices(inchikeys):
 
             if all_rows:
                 mp_df = pd.DataFrame(all_rows, columns=["INCHIKEY", "PRICE_1MG", "MOLPORTID"])
+                mp_df["PRICE_1MG"] = pd.to_numeric(mp_df["PRICE_1MG"], errors="coerce")
+                # Only a row carrying a usable price can supply one, or decide
+                # which source the price came from.
+                mp_df = mp_df[np.isfinite(mp_df["PRICE_1MG"])]
+                # A real vendor listing always wins over a MolPrice prediction
+                # for the same molecule, so a listed price is never averaged
+                # with an approximated one. Predictions fill unlisted compounds.
+                listed = mp_df["MOLPORTID"] != MOLPRICE_SOURCE
+                preferred = mp_df[listed | ~mp_df["INCHIKEY"].isin(mp_df.loc[listed, "INCHIKEY"])]
                 # Source: first-seen MolPort ID per InChIKey
-                source_df = mp_df.drop_duplicates(subset=["INCHIKEY"])
+                source_df = preferred.drop_duplicates(subset=["INCHIKEY"])
                 source_dict = dict(zip(
                     source_df["INCHIKEY"],
                     source_df["MOLPORTID"].apply(lambda x: str(x) if x else ""),
                 ))
                 # Price: median per InChIKey
-                price_dict = mp_df.groupby("INCHIKEY")["PRICE_1MG"].median().to_dict()
+                price_dict = preferred.groupby("INCHIKEY")["PRICE_1MG"].median().to_dict()
     except Exception as e:
         logger.warning(f"MolPort DB lookup warning: {e}")
     return price_dict, source_dict
@@ -697,7 +711,7 @@ def _resolve_affinity_prices(meta_records, compounds_map, price_state):
         price = molport.get(row["InChIKey"])
         if price is not None and np.isfinite(price):
             prices[index] = price
-            counts["molprice" if sources.get(row["InChIKey"]) == "MolPrice" else "molport"] += 1
+            counts["molprice" if sources.get(row["InChIKey"]) == MOLPRICE_SOURCE else "molport"] += 1
         elif row["SMILES"] and row["SMILES"] != "Missing_SMILES":
             model_indices.append(index)
             smiles.append(row["SMILES"])
