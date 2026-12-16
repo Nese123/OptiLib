@@ -270,3 +270,68 @@ class ConnectionTests(unittest.TestCase):
         self.addCleanup(connection.close)
         self.assertGreater(
             connection.execute("PRAGMA busy_timeout").fetchone()[0], 0)
+
+
+class BackfillTests(FeedFixture, unittest.TestCase):
+    """insert_missing_additions: add what is absent, never overwrite."""
+
+    def test_a_compound_already_on_record_keeps_its_newer_price(self):
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-001", "IK-A", "c1ccccc1", "250 - 500"),
+        ]))
+        result = update_molport_db.insert_missing_additions(self.connection, self.feed([
+            row("Molport-000-000-001", "IK-A", "c1ccccc1", "< 50"),
+        ], name="older.txt.gz"))
+        self.connection.commit()
+        self.assertEqual(self.stored()["Molport-000-000-001"][2], 375.0)
+        self.assertEqual((result["inserted"], result["skipped"]), (0, 1))
+
+    def test_a_compound_not_on_record_is_added_with_its_price(self):
+        result = update_molport_db.insert_missing_additions(self.connection, self.feed([
+            row("Molport-000-000-002", "IK-B", "CCO", "100 - 250"),
+        ]))
+        self.connection.commit()
+        self.assertEqual(self.stored(), {"Molport-000-000-002": ("IK-B", "CCO", 175.0)})
+        self.assertEqual(result["inserted"], 1)
+
+    def test_an_unpriced_feed_row_is_never_added(self):
+        result = update_molport_db.insert_missing_additions(self.connection, self.feed([
+            row("Molport-000-000-003", "IK-C", "CCC", "null"),
+        ]))
+        self.connection.commit()
+        self.assertEqual(self.stored(), {})
+        self.assertEqual(result["unpriced"], 1)
+
+    def test_newest_feed_wins_when_passed_first(self):
+        # Several deltas are passed newest first, so the newest price lands and
+        # the older one finds the compound already on record.
+        newer = self.feed([row("Molport-000-000-004", "IK-D", "CCCC", "500 - 1000")],
+                          name="newer.txt.gz")
+        older = self.feed([row("Molport-000-000-004", "IK-D", "CCCC", "< 50")],
+                          name="older.txt.gz")
+        update_molport_db.insert_missing_additions(self.connection, newer)
+        update_molport_db.insert_missing_additions(self.connection, older)
+        self.connection.commit()
+        self.assertEqual(self.stored()["Molport-000-000-004"][2], 750.0)
+
+    def test_molprice_rows_are_not_mistaken_for_a_listing(self):
+        self.connection.execute(
+            "INSERT INTO compounds VALUES ('MolPrice', 'IK-E', 'CCCCC', 2.5)")
+        self.connection.commit()
+        update_molport_db.insert_missing_additions(self.connection, self.feed([
+            row("Molport-000-000-005", "IK-E", "CCCCC", "< 50"),
+        ]))
+        self.connection.commit()
+        stored = self.stored()
+        # The prediction stays; the real listing is added alongside it, and
+        # pricing precedence prefers the listing.
+        self.assertEqual(stored["MolPrice"][2], 2.5)
+        self.assertEqual(stored["Molport-000-000-005"][2], 25.0)
+
+    def test_rerunning_a_backfill_adds_nothing_further(self):
+        feed_path = self.feed([row("Molport-000-000-006", "IK-F", "CCCCCC", "> 1000")])
+        update_molport_db.insert_missing_additions(self.connection, feed_path)
+        second = update_molport_db.insert_missing_additions(self.connection, feed_path)
+        self.connection.commit()
+        self.assertEqual((second["inserted"], second["skipped"]), (0, 1))
+        self.assertEqual(len(self.stored()), 1)

@@ -221,29 +221,19 @@ def process_removals(db_conn, removed_file_gz):
         cursor.executemany("DELETE FROM compounds WHERE MOLPORTID = ?", ids_to_remove)
         print(f"Removed {cursor.rowcount} compounds from database (out of {len(ids_to_remove)} in file).")
 
-def process_additions(db_conn, added_file_gz):
-    print(f"Processing additions from {added_file_gz.name}...")
-    # The upsert below names this constraint, so guarantee it here rather than
-    # leaving every caller to remember: without it the statement cannot even be
-    # prepared. Creating it joins the caller's transaction, so a later failure
-    # rolls it back along with everything else.
-    ensure_unique_index(db_conn)
-    cursor = db_conn.cursor()
+def iter_feed_rows(added_file_gz, unknown_bands, counters):
+    """Yield (identifier, InChIKey, SMILES, price) from an additions feed.
 
-    # The upsert reports the same row count whether it added or refreshed a
-    # compound, so the split is taken from how far the table grew.
-    rows_before = cursor.execute("SELECT count(*) FROM compounds").fetchone()[0]
-    processed = rejected = 0
-    unknown_bands = set()
+    The feed is a tab-separated table with a header. IUPAC names contain
+    spaces, so splitting on generic whitespace misaligns every later column;
+    SMILES use quotes and backslashes freely, so the reader must not interpret
+    them either. Columns are located by name, never by position.
+    """
     with gzip.open(added_file_gz, 'rt', encoding='utf-8', newline='') as f:
-        # The feed is a tab-separated table with a header. IUPAC names contain
-        # spaces, so splitting on generic whitespace misaligns every later
-        # column; SMILES use quotes and backslashes freely, so the reader must
-        # not interpret them either.
         reader = csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
         header = next(reader, None)
         if header is None:
-            print("Additions file is empty.")
+            print(f"{added_file_gz.name} is empty.")
             return
         header = [name.strip().upper() for name in header]
         missing = [name for name in REQUIRED_COLUMNS if name not in header]
@@ -256,31 +246,96 @@ def process_additions(db_conn, added_file_gz):
 
         for row in reader:
             if len(row) != len(header):
-                rejected += 1
+                counters["rejected"] += 1
                 continue
             molport_id = normalise_molport_id(row[column["MOLPORTID"]])
             if not MOLPORT_ID.match(molport_id):
-                rejected += 1
+                counters["rejected"] += 1
                 continue
-            inchikey = row[column["INCHIKEY"]].strip() or None
-            smiles = row[column["SMILES_CANONICAL"]].strip() or None
-            price = parse_price(row[column["PRICERANGE_1MG"]], unknown_bands)
+            yield (
+                molport_id,
+                row[column["INCHIKEY"]].strip() or None,
+                row[column["SMILES_CANONICAL"]].strip() or None,
+                parse_price(row[column["PRICERANGE_1MG"]], unknown_bands),
+            )
 
-            cursor.execute(UPSERT_SQL, (molport_id, inchikey, smiles, price))
-            processed += 1
-            if processed % 10000 == 0:
-                print(f"Processed {processed} added compounds...")
 
+def report_feed_warnings(unknown_bands, counters):
     if unknown_bands:
         print(f"Warning: left unpriced, unrecognised price band(s): "
               f"{', '.join(sorted(unknown_bands))}", file=sys.stderr)
-    if rejected:
-        print(f"Warning: rejected {rejected} row(s) with a malformed catalogue ID "
-              f"or column count.", file=sys.stderr)
+    if counters["rejected"]:
+        print(f"Warning: rejected {counters['rejected']} row(s) with a malformed "
+              f"catalogue ID or column count.", file=sys.stderr)
+
+
+def process_additions(db_conn, added_file_gz):
+    print(f"Processing additions from {added_file_gz.name}...")
+    # The upsert below names this constraint, so guarantee it here rather than
+    # leaving every caller to remember: without it the statement cannot even be
+    # prepared. Creating it joins the caller's transaction, so a later failure
+    # rolls it back along with everything else.
+    ensure_unique_index(db_conn)
+    cursor = db_conn.cursor()
+
+    # The upsert reports the same row count whether it added or refreshed a
+    # compound, so the split is taken from how far the table grew.
+    rows_before = cursor.execute("SELECT count(*) FROM compounds").fetchone()[0]
+    processed = 0
+    unknown_bands, counters = set(), {"rejected": 0}
+    for record in iter_feed_rows(added_file_gz, unknown_bands, counters):
+        cursor.execute(UPSERT_SQL, record)
+        processed += 1
+        if processed % 10000 == 0:
+            print(f"Processed {processed} added compounds...")
+
+    report_feed_warnings(unknown_bands, counters)
     rows_after = cursor.execute("SELECT count(*) FROM compounds").fetchone()[0]
     inserted = rows_after - rows_before
     print(f"Total processed {processed} additions "
           f"({inserted} inserted, {processed - inserted} updated).")
+
+
+def insert_missing_additions(db_conn, added_file_gz):
+    """Add only the priced compounds the database does not already list.
+
+    For backfilling from an older feed: a compound already on record keeps the
+    price it has, so a historical delta can never overwrite a newer one. Pass
+    several feeds newest first, so the newest price wins for a compound that
+    appears in more than one.
+
+    Unpriced rows are skipped outright -- the point is real price data, and an
+    unpriced row would only be pruned again later.
+    """
+    print(f"Backfilling missing compounds from {added_file_gz.name}...")
+    ensure_unique_index(db_conn)
+    cursor = db_conn.cursor()
+
+    inserted = skipped = unpriced = 0
+    unknown_bands, counters = set(), {"rejected": 0}
+    for molport_id, inchikey, smiles, price in iter_feed_rows(
+            added_file_gz, unknown_bands, counters):
+        if price is None:
+            unpriced += 1
+            continue
+        cursor.execute(
+            "INSERT INTO compounds (MOLPORTID, INCHIKEY, SMILES_CANONICAL, PRICE_1MG) "
+            "SELECT ?, ?, ?, ? WHERE NOT EXISTS "
+            "(SELECT 1 FROM compounds WHERE MOLPORTID = ?)",
+            (molport_id, inchikey, smiles, price, molport_id),
+        )
+        if cursor.rowcount:
+            inserted += 1
+        else:
+            skipped += 1
+        if (inserted + skipped) % 20000 == 0:
+            print(f"Examined {inserted + skipped} compounds...")
+
+    report_feed_warnings(unknown_bands, counters)
+    print(f"Backfill added {inserted} compound(s); {skipped} already on record"
+          + (f"; {unpriced} unpriced in the feed" if unpriced else "") + ".")
+    return {"inserted": inserted, "skipped": skipped, "unpriced": unpriced}
+
 
 def main():
     if not DB_PATH.exists():
