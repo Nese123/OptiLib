@@ -13,6 +13,9 @@ database/
 *.sqlite3-shm
 *.sqlite3-wal
 
+# Vendor data feeds downloaded for the monthly MolPort sync
+lmiis_*
+
 # Python cache files
 __pycache__/
 *.py[cod]

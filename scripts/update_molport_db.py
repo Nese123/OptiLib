@@ -1,17 +1,57 @@
 import os
 import sys
+import csv
 import ftplib
 import sqlite3
 import gzip
 import shutil
 import tempfile
 from pathlib import Path
-from rdkit import Chem
 
 import re
 
 FTP_HOST = "ftp.molport.com"
 DB_PATH = Path(__file__).resolve().parent.parent / "database" / "molport.db"
+
+# MolPort publishes price bands rather than exact prices. The database stores
+# the midpoint of each band, and these six values are the only real prices it
+# holds, so the mapping must stay in step with the published band vocabulary.
+PRICE_BANDS = {
+    "< 50": 25.0,
+    "50 - 100": 75.0,
+    "100 - 250": 175.0,
+    "250 - 500": 375.0,
+    "500 - 1000": 750.0,
+    "> 1000": 1500.0,
+}
+# Columns read out of lmiis_added_smiles.txt.gz, located by header name.
+REQUIRED_COLUMNS = ("MOLPORTID", "INCHIKEY", "SMILES_CANONICAL", "PRICERANGE_1MG")
+# Catalogue IDs look like Molport-000-000-274. Anything else is rejected rather
+# than stored: fabricated identifiers cannot be matched by a later removal.
+MOLPORT_ID = re.compile(r"^Molport-\d{3}(?:-\d{3})+$")
+
+
+def normalise_molport_id(molport_id):
+    """Return the 'Molport-000-000-274' spelling the database is keyed by."""
+    molport_id = molport_id.strip()
+    if molport_id[:1].isdigit():
+        return f"Molport-{molport_id}"
+    if molport_id.lower().startswith("molport-"):
+        return "Molport-" + molport_id[len("molport-"):]
+    return molport_id
+
+
+def parse_price(band, unknown_bands):
+    """Map a published price band to the midpoint the database stores."""
+    text = " ".join(band.split())
+    if text.lower() in ("", "null", "n/a"):
+        return None
+    if text not in PRICE_BANDS:
+        # A new band must not be guessed at: leave the compound unpriced and
+        # report it, so the mapping above can be extended deliberately.
+        unknown_bands.add(text)
+        return None
+    return PRICE_BANDS[text]
 
 def get_ftp_connection():
     env_path = Path(__file__).resolve().parent.parent / ".env"
@@ -112,48 +152,67 @@ def process_removals(db_conn, removed_file_gz):
 def process_additions(db_conn, added_file_gz):
     print(f"Processing additions from {added_file_gz.name}...")
     cursor = db_conn.cursor()
-    
-    count = 0
-    with gzip.open(added_file_gz, 'rt', encoding='utf-8') as f:
-        for line in f:
-            parts = line.strip().split()
-            if not parts or len(parts) < 2:
+
+    inserted = updated = rejected = 0
+    unknown_bands = set()
+    with gzip.open(added_file_gz, 'rt', encoding='utf-8', newline='') as f:
+        # The feed is a tab-separated table with a header. IUPAC names contain
+        # spaces, so splitting on generic whitespace misaligns every later
+        # column; SMILES use quotes and backslashes freely, so the reader must
+        # not interpret them either.
+        reader = csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
+        header = next(reader, None)
+        if header is None:
+            print("Additions file is empty.")
+            return
+        header = [name.strip().upper() for name in header]
+        missing = [name for name in REQUIRED_COLUMNS if name not in header]
+        if missing:
+            raise ValueError(
+                f"Additions file is missing required column(s): {', '.join(missing)}. "
+                f"Found: {', '.join(header)}"
+            )
+        column = {name: header.index(name) for name in REQUIRED_COLUMNS}
+
+        for row in reader:
+            if len(row) != len(header):
+                rejected += 1
                 continue
-            
-            part0, part1 = parts[0], parts[1]
-            
-            # Infer ID and SMILES
-            if "MolPort-" in part0 or part0.count('-') == 2 and part0.replace('-', '').isdigit():
-                molport_id = part0
-                smiles = part1
-            elif "MolPort-" in part1 or part1.count('-') == 2 and part1.replace('-', '').isdigit():
-                molport_id = part1
-                smiles = part0
-            else:
-                if len(part0) < len(part1):
-                    molport_id, smiles = part0, part1
-                else:
-                    molport_id, smiles = part1, part0
-            
-            if molport_id.startswith("MolPort-"):
-                molport_id = "Molport-" + molport_id[8:]
-            elif not molport_id.lower().startswith("molport-"):
-                molport_id = "Molport-" + molport_id
-            
-            mol = Chem.MolFromSmiles(smiles)
-            inchikey = None
-            if mol:
-                inchikey = Chem.MolToInchiKey(mol)
-            
+            molport_id = normalise_molport_id(row[column["MOLPORTID"]])
+            if not MOLPORT_ID.match(molport_id):
+                rejected += 1
+                continue
+            inchikey = row[column["INCHIKEY"]].strip() or None
+            smiles = row[column["SMILES_CANONICAL"]].strip() or None
+            price = parse_price(row[column["PRICERANGE_1MG"]], unknown_bands)
+
+            # The table has no unique constraint to upsert against, so re-running
+            # a month's feed updates in place instead of duplicating rows. A band
+            # the feed omits leaves any price already on record untouched.
             cursor.execute("""
-                INSERT OR IGNORE INTO compounds (MOLPORTID, INCHIKEY, SMILES_CANONICAL, PRICE_1MG)
-                VALUES (?, ?, ?, NULL)
-            """, (molport_id, inchikey, smiles))
-            count += 1
-            if count % 10000 == 0:
-                print(f"Processed {count} added compounds...")
-                
-    print(f"Total processed {count} additions.")
+                UPDATE compounds SET INCHIKEY = ?, SMILES_CANONICAL = ?,
+                       PRICE_1MG = COALESCE(?, PRICE_1MG)
+                WHERE MOLPORTID = ?
+            """, (inchikey, smiles, price, molport_id))
+            if cursor.rowcount:
+                updated += 1
+            else:
+                cursor.execute("""
+                    INSERT INTO compounds (MOLPORTID, INCHIKEY, SMILES_CANONICAL, PRICE_1MG)
+                    VALUES (?, ?, ?, ?)
+                """, (molport_id, inchikey, smiles, price))
+                inserted += 1
+            if (inserted + updated) % 10000 == 0:
+                print(f"Processed {inserted + updated} added compounds...")
+
+    if unknown_bands:
+        print(f"Warning: left unpriced, unrecognised price band(s): "
+              f"{', '.join(sorted(unknown_bands))}", file=sys.stderr)
+    if rejected:
+        print(f"Warning: rejected {rejected} row(s) with a malformed catalogue ID "
+              f"or column count.", file=sys.stderr)
+    print(f"Total processed {inserted + updated} additions "
+          f"({inserted} inserted, {updated} updated).")
 
 def main():
     if not DB_PATH.exists():

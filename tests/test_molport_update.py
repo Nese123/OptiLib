@@ -1,0 +1,156 @@
+"""Monthly MolPort feed ingestion: column mapping, price bands and idempotency."""
+
+import gzip
+import importlib.util
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "update_molport_db.py"
+
+
+def load_script():
+    """Import the maintenance script without running its FTP entry point."""
+    spec = importlib.util.spec_from_file_location("update_molport_db", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+update_molport_db = load_script()
+
+# The published feed is a 20-column TSV. Only the four columns the database
+# needs are asserted here; the rest stand in for the real layout, including the
+# IUPAC name, whose spaces previously misaligned whitespace-split parsing.
+HEADER = [
+    "SMILES", "SMILES_CANONICAL", "MOLPORTID", "STANDARD_INCHI", "INCHIKEY",
+    "IUPAC", "PUBCHEM_EXT_SUBSTANCE_URL", "VERIFIED_AMOUNT_MG",
+    "UNVERIFIED_AMOUNT_MG", "IS_SC", "IS_BB", "COMPOUND_STATE", "QC_METHOD",
+    "BEST_LEAD_TIME", "PRICERANGE_1MG", "PRICERANGE_5MG", "PRICERANGE_50MG",
+    "PRICERANGE_100MG", "PRICERANGE_250MG", "PRICERANGE_1G",
+]
+
+
+def row(molport_id, inchikey, canonical, band, kekule="C1=CC=CC=C1"):
+    values = dict.fromkeys(HEADER, "null")
+    values.update({
+        "SMILES": kekule, "SMILES_CANONICAL": canonical, "MOLPORTID": molport_id,
+        "INCHIKEY": inchikey, "PRICERANGE_1MG": band,
+        # A real IUPAC name contains spaces and must not split the record.
+        "IUPAC": "4-amino-3-({[(tert-butoxy)carbonyl]amino}methyl)benzoic acid",
+    })
+    return [values[name] for name in HEADER]
+
+
+class MolportFeedTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.connection = sqlite3.connect(self.root / "molport.db")
+        self.addCleanup(self.connection.close)
+        self.connection.execute(
+            "CREATE TABLE compounds (MOLPORTID TEXT, INCHIKEY TEXT,"
+            " SMILES_CANONICAL TEXT, PRICE_1MG REAL)")
+        self.connection.commit()
+
+    def feed(self, rows, *, header=HEADER, name="lmiis_added_smiles.txt.gz"):
+        path = self.root / name
+        with gzip.open(path, "wt", newline="") as stream:
+            stream.write("\t".join(header) + "\n")
+            for item in rows:
+                stream.write("\t".join(item) + "\n")
+        return path
+
+    def stored(self):
+        return {
+            molport_id: (inchikey, canonical, price)
+            for molport_id, inchikey, canonical, price in self.connection.execute(
+                "SELECT MOLPORTID, INCHIKEY, SMILES_CANONICAL, PRICE_1MG FROM compounds")
+        }
+
+    def test_identifiers_and_prices_come_from_their_named_columns(self):
+        """The catalogue ID is read, never inferred from the shorter SMILES."""
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-888", "AFUINDSZAZZUIP-UHFFFAOYSA-N", "c1ccccc1", "250 - 500"),
+            row("MolPort-000-002-112", "NKTRJOFXPSASPC-VIFPVBQESA-N", "CCO", "< 50"),
+            row("000-005-814", "KEROTHRUZYBWCY-UHFFFAOYSA-N", "CCC", "> 1000"),
+        ]))
+        self.connection.commit()
+        self.assertEqual(self.stored(), {
+            # Spellings are normalised to the form the database is keyed by.
+            "Molport-000-000-888": ("AFUINDSZAZZUIP-UHFFFAOYSA-N", "c1ccccc1", 375.0),
+            "Molport-000-002-112": ("NKTRJOFXPSASPC-VIFPVBQESA-N", "CCO", 25.0),
+            "Molport-000-005-814": ("KEROTHRUZYBWCY-UHFFFAOYSA-N", "CCC", 1500.0),
+        })
+
+    def test_every_published_band_maps_to_the_price_the_database_stores(self):
+        bands = ["< 50", "50 - 100", "100 - 250", "250 - 500", "500 - 1000", "> 1000", "null"]
+        update_molport_db.process_additions(self.connection, self.feed([
+            row(f"Molport-000-000-{index:03d}", f"KEY{index}", "CCO", band)
+            for index, band in enumerate(bands)
+        ]))
+        self.connection.commit()
+        self.assertEqual(
+            [price for _, _, price in self.stored().values()],
+            [25.0, 75.0, 175.0, 375.0, 750.0, 1500.0, None])
+
+    def test_rerunning_a_feed_refreshes_rows_instead_of_duplicating_them(self):
+        feed = self.feed([row("Molport-000-000-888", "KEY", "CCO", "50 - 100")])
+        update_molport_db.process_additions(self.connection, feed)
+        update_molport_db.process_additions(self.connection, feed)
+        self.connection.commit()
+        self.assertEqual(
+            self.connection.execute("SELECT count(*) FROM compounds").fetchone()[0], 1)
+        # A later feed revises the price already on record.
+        update_molport_db.process_additions(self.connection, self.feed(
+            [row("Molport-000-000-888", "KEY", "CCO", "> 1000")], name="second.txt.gz"))
+        self.connection.commit()
+        self.assertEqual(self.stored()["Molport-000-000-888"][2], 1500.0)
+
+    def test_a_band_the_feed_omits_keeps_the_price_already_on_record(self):
+        self.connection.execute(
+            "INSERT INTO compounds VALUES ('Molport-000-000-888','OLD','OLD',75.0)")
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-888", "NEW-KEY", "CCO", "null")]))
+        self.connection.commit()
+        self.assertEqual(self.stored()["Molport-000-000-888"], ("NEW-KEY", "CCO", 75.0))
+
+    def test_unknown_bands_and_malformed_identifiers_are_never_stored(self):
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-888", "KEY1", "CCO", "2000 - 5000"),
+            row("c1ccccc1", "KEY2", "CCO", "50 - 100"),
+            row("null", "KEY3", "CCO", "50 - 100"),
+        ]))
+        self.connection.commit()
+        stored = self.stored()
+        # An unrecognised band leaves the compound unpriced rather than guessed.
+        self.assertEqual(stored["Molport-000-000-888"], ("KEY1", "CCO", None))
+        # A SMILES can no longer be fabricated into a catalogue ID.
+        self.assertEqual(set(stored), {"Molport-000-000-888"})
+
+    def test_a_feed_missing_a_required_column_is_refused(self):
+        header = [name for name in HEADER if name != "PRICERANGE_1MG"]
+        path = self.root / "short.txt.gz"
+        with gzip.open(path, "wt", newline="") as stream:
+            stream.write("\t".join(header) + "\n")
+        with self.assertRaisesRegex(ValueError, "PRICERANGE_1MG"):
+            update_molport_db.process_additions(self.connection, path)
+
+    def test_removals_delete_the_identifiers_additions_store(self):
+        update_molport_db.process_additions(self.connection, self.feed([
+            row("Molport-000-000-888", "KEY1", "CCO", "50 - 100"),
+            row("Molport-000-002-112", "KEY2", "CCC", "50 - 100"),
+        ]))
+        path = self.root / "lmiis_removed.txt.gz"
+        with gzip.open(path, "wt") as stream:
+            # Both published spellings resolve to the stored form.
+            stream.write("000-000-888\nMolPort-000-002-112\n")
+        update_molport_db.process_removals(self.connection, path)
+        self.connection.commit()
+        self.assertEqual(self.stored(), {})
+
+
+if __name__ == "__main__":
+    unittest.main()
