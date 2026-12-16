@@ -197,7 +197,7 @@ def create_app(policy=None):
             return 'idle','No computation started yet','Open the session to upload data and build a selectivity matrix.'
         job=runtime.job(row['id'])
         progress=job['progress'] or {}
-        name='Optimization' if job['kind']=='optimization' else 'Selectivity matrix'
+        name='Optimization' if job['kind']=='optimization' else 'Selectivity Matrix'
         if job['status']=='reserved':
             return 'queued',f'{name}: Queued','The computation will start when server capacity is available.'
         if job['status'] in ('running','stopping'):
@@ -211,10 +211,10 @@ def create_app(policy=None):
             if job['kind']=='optimization':
                 return 'complete','Optimization: Finished','The optimized library, Pareto front and charts are ready.'
             info=(job['result'] or {})
-            return 'complete','Selectivity matrix: Ready',f"{int(info.get('num_drugs') or 0):,} compounds × {int(info.get('num_targets') or 0):,} targets. Open the session to run the optimization."
+            return 'complete','Selectivity Matrix: Ready',f"{int(info.get('num_drugs') or 0):,} compounds × {int(info.get('num_targets') or 0):,} targets. Open the session to run the optimization."
         return 'error',f'{name}: Stopped',job['error'] or 'The computation did not finish.'
 
-    def link_page(status,title,detail,*,action=None,button=None,code=200,heading='Your OptiLib results',note=True):
+    def link_page(status,title,detail,*,action=None,button=None,code=200,heading='Your OptiLib Results',note=True):
         return render_template('session_link.html',status=status,title=title,detail=detail,action=action,
                                button=button,heading=heading,retention_days=retention_days,note=note),code
 
@@ -232,7 +232,7 @@ def create_app(policy=None):
         # followed from another site must not silently replace their data.
         linked=linked_session(token)
         if linked is None:
-            return link_page('expired','This results link has expired',
+            return link_page('expired','This Results Link Has Expired',
                              f'Sessions are deleted {retention_days} days after their last visit, or earlier when the server needs space. Start a new optimization instead.',
                              code=404)
         status,title,detail=job_summary(linked['sid'])
@@ -262,10 +262,10 @@ def create_app(policy=None):
     @limiter.limit('60 per minute')
     def example_page():
         if not runtime.has_example():
-            return link_page('expired','The example result is not available','The example has not been built on this server yet.',code=404,heading='Example results')
-        return link_page('complete','Example: optimized library for the example target list',
+            return link_page('expired','The Example Result Is Not Available','The example has not been built on this server yet.',code=404,heading='Example Results')
+        return link_page('complete','Example: Optimized Library for the Example Target List',
                          'Opens a real, fully interactive OptiLib result computed from the 40 targets in example_targets.xlsx, in a new session of your own.',
-                         action=request.path,button='Open example results',heading='Example results',note=False)
+                         action=request.path,button='Open Example Results',heading='Example Results',note=False)
 
     @app.post('/example')
     @limiter.limit('10 per minute')
