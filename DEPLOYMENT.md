@@ -326,3 +326,40 @@ Back up source databases and private configuration regularly. Session outputs in
 result in its `example` folder is restored from the packaged copy when missing, or
 can be rebuilt with the script above. Keep maintenance
 logs outside that directory and configure host log rotation.
+
+### Automatic monthly MolPort updates
+
+`scripts/molport_monthly_update.sh` runs the MolPort steps above without
+supervision: it stops `optilib` and `computation`, copies `molport.db` to
+`/var/backups/optilib` (keeping the two newest copies), applies the MolPort
+delta, prepares the databases, restarts, waits for `/health` and rebuilds the
+example. It restarts the services even if a step fails, and then exits non-zero.
+It does not rebuild images or touch ChEMBL.
+
+Computations running at the scheduled time are cancelled, as with a manual
+restart. Check beforehand that the backup directory has room for one more copy of
+`molport.db`. Set the FTP credentials in `.env`, then install the systemd timer,
+which runs at 03:00 on the 15th of each month:
+
+```bash
+sudo sed "s|/path/to/OptiLib|$PWD|g" systemd/optilib-molport-update.service \
+  | sudo tee /etc/systemd/system/optilib-molport-update.service > /dev/null
+sudo cp systemd/optilib-molport-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now optilib-molport-update.timer
+systemctl list-timers optilib-molport-update.timer
+```
+
+To run it once now, or to read the log of the last run:
+
+```bash
+sudo systemctl start optilib-molport-update.service
+journalctl -u optilib-molport-update.service -n 200
+```
+
+`systemctl status optilib-molport-update.service` shows whether the last run
+failed. Add an `OnFailure=` unit if you want to be notified. MolPort publishes
+changes as monthly deltas and the updater always applies the newest one, so a
+month that fails or is skipped is not caught up by the next run. After one,
+reconcile against a full MolPort catalogue export with
+`scripts/sync_molport_catalogue.py` during a maintenance window.

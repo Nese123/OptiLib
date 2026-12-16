@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the OptiLib MolPort update monthly
+
+[Timer]
+# 03:00 server time on the 15th, after MolPort's monthly feed is published.
+OnCalendar=*-*-15 03:00:00
+# Run at the next boot if the server was off at the scheduled time.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

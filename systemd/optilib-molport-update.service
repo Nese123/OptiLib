@@ -1,0 +1,16 @@
+[Unit]
+Description=OptiLib monthly MolPort database update
+Documentation=file:///path/to/OptiLib/DEPLOYMENT.md
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/path/to/OptiLib
+ExecStart=/path/to/OptiLib/scripts/molport_monthly_update.sh
+# Download, update, preparation and the example rebuild together; the script
+# restarts the services if it is stopped by this timeout.
+TimeoutStartSec=6h
+StandardOutput=journal
+StandardError=journal
