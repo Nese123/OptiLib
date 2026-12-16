@@ -144,6 +144,54 @@ for (const kind of ['affinity', 'price']) {
         await row.children[1].children[0].onclick();
         assert.deepEqual(requests, [{url: `/api/remove-${kind}-compound`, body: {compound: 'Aspirin'}}]);
     });
+
+    test(`${kind} file removal shows progress text while the request is pending`, async () => {
+        const element = () => ({
+            style: {}, children: [], textContent: '',
+            set innerHTML(value) { this.children = []; },
+            appendChild(child) { this.children.push(child); },
+        });
+        const nodes = new Map();
+        const node = id => {
+            if (!nodes.has(id)) nodes.set(id, element());
+            return nodes.get(id);
+        };
+        const requests = [];
+        const context = vm.createContext({
+            uploadedAffinityFilesData: [], affinityAggregate: null,
+            uploadedPriceFilesData: [], priceAggregate: null,
+            document: {createElement: element}, $: node,
+            fileInfo: element(), removeAllBtnContainer: element(), removeAllBtn: element(),
+            removeAllConfirm: element(), affinitySummary: element(), thresholdControl: element(),
+            buildMatrixBtn: element(), fileInput: element(),
+            sessionStorage: {setItem() {}, removeItem() {}},
+            fetch: async (url, options) => {
+                requests.push({url, body: JSON.parse(options.body)});
+                return {ok: true, json: async () => ({all_files: [], compounds: [], num_compounds: 0, num_targets: 0, num_prices: 0})};
+            },
+            parseJsonResponse: response => response.json(), resetOptSettingsToDefault() {},
+            svgIcon: name => `<svg data-icon="${name}"></svg>`,
+        });
+        vm.runInContext(section('function normalizeUploadState', 'const restoredAffinity'), context);
+        vm.runInContext(section('function applyUploadResponse', '// Leave headroom'), context);
+        vm.runInContext(section('function renderAffinityFiles', '// Build Matrix button'), context);
+        vm.runInContext(section('function renderPriceFiles', '// Remove All buttons'), context);
+        context.applyUploadResponse(kind, {
+            all_files: [{name: `${kind}.csv`}], compounds: ['A'], targets: ['T1'],
+            num_compounds: 1, num_targets: 1, num_datapoints: 1, num_prices: 1,
+        });
+        const render = kind === 'affinity' ? context.renderAffinityFiles : context.renderPriceFiles;
+        render();
+        const box = (kind === 'affinity' ? context.fileInfo : node('#priceFileInfo')).children[0];
+        box.children[1].children[0].onclick();
+        const removal = box.children[1].children[0].onclick();
+        const text = `Removing ${kind} data...`;
+        assert.equal(box.children[0].children[1].textContent, text);
+        assert.equal(node('#removalStatus').textContent, text);
+        await removal;
+        assert.equal(node('#removalStatus').textContent, 'File removed.');
+        assert.deepEqual(requests, [{url: `/api/remove-${kind}-file`, body: {filename: `${kind}.csv`}}]);
+    });
 }
 
 test('heatmap creates only a viewport of values and hover metadata', () => {

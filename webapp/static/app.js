@@ -515,9 +515,12 @@ function setupPriceUpload() {
         });
 
         priceRemoveAllYesBtn.addEventListener('click', async () => {
+            const progress = showRemoveAllProgress(priceRemoveAllConfirm, 'Removing price data...');
             try {
                 await fetch('/api/clear-prices', { method: 'POST' });
             } catch (err) { }
+            progress.remove();
+            announceStatus('Price data removed.');
             uploadedPriceFilesData = [];
             sessionStorage.removeItem('uploadedPriceFilesData');
             resetOptSettingsToDefault();
@@ -668,6 +671,7 @@ function renderPriceFiles() {
             yesBtn.style.minWidth = '50px';
             yesBtn.textContent = 'Yes';
             yesBtn.onclick = async () => {
+                showRemovingState(box, 'Removing price data...');
                 try {
                     const res = await fetch('/api/remove-price-file', {
                         method: 'POST',
@@ -677,6 +681,7 @@ function renderPriceFiles() {
                     const resData = await parseJsonResponse(res);
                     if (res.ok && Array.isArray(resData.all_files)) {
                         applyUploadResponse('price', resData);
+                        announceStatus('File removed.');
                     } else {
                         showError(uploadError, 'Could not remove the file. Please try again.');
                     }
@@ -820,9 +825,12 @@ removeAllYesBtn.addEventListener('click', async () => {
         resetOptSettingsToDefault();
         renderFiles();
     } else {
+        const progress = showRemoveAllProgress(removeAllConfirm, 'Removing affinity data...');
         try {
             await fetch('/api/clear-affinity', { method: 'POST' });
         } catch (e) { }
+        progress.remove();
+        announceStatus('Affinity data removed.');
         uploadedAffinityFilesData = [];
         sessionStorage.removeItem('uploadedAffinityFilesData');
         sessionStorage.removeItem('uploadedAffinityData');
@@ -1239,6 +1247,7 @@ function renderAffinityFiles() {
             yesBtn.style.minWidth = '50px';
             yesBtn.textContent = 'Yes';
             yesBtn.onclick = async () => {
+                showRemovingState(box, 'Removing affinity data...');
                 try {
                     const res = await fetch('/api/remove-affinity-file', {
                         method: 'POST',
@@ -1248,6 +1257,7 @@ function renderAffinityFiles() {
                     const resData = await parseJsonResponse(res);
                     if (res.ok && Array.isArray(resData.all_files)) {
                         applyUploadResponse('affinity', resData);
+                        announceStatus('File removed.');
                     } else {
                         showError(uploadError, 'Could not remove the file. Please try again.');
                     }
@@ -1491,8 +1501,7 @@ function renderAffinityFiles() {
 }
 
 // Replaces a list row with a progress message while its removal request runs.
-function showRemovingState(item, text) {
-    item.innerHTML = '';
+function removingIndicator(text) {
     const msg = document.createElement('span');
     msg.className = 'target-list-removing';
     const spinner = document.createElement('span');
@@ -1501,8 +1510,22 @@ function showRemovingState(item, text) {
     label.textContent = text;
     msg.appendChild(spinner);
     msg.appendChild(label);
-    item.appendChild(msg);
+    return msg;
+}
+
+function showRemovingState(item, text) {
+    item.innerHTML = '';
+    item.appendChild(removingIndicator(text));
     announceStatus(text);
+}
+
+// Swap a Remove All confirmation for a spinner; the caller removes it when done.
+function showRemoveAllProgress(confirmEl, text) {
+    confirmEl.style.display = 'none';
+    const msg = removingIndicator(text);
+    confirmEl.after(msg);
+    announceStatus(text);
+    return msg;
 }
 
 // Screen readers announce text changes in the page's hidden #removalStatus region.
@@ -1848,6 +1871,13 @@ function updateHistoryChart(history) {
 }
 
 // ─── Optimization Settings Persistence & Reset ───
+// Grow the max-price box with its digits: 100px fits six, wider values widen it.
+function sizeMaxPriceInput(el) {
+    if (!el) return;
+    const digits = String(el.value || el.placeholder || '').length;
+    el.style.width = `max(100px, calc(${digits}ch + 2rem + 20px))`;
+}
+
 function resetOptSettingsToDefault() {
     try {
         localStorage.removeItem('optilib_opt_settings');
@@ -1872,7 +1902,10 @@ function resetOptSettingsToDefault() {
     const maxPriceValEl = $('#maxPriceValue');
     if (maxPriceToggleEl) maxPriceToggleEl.checked = false;
     if (maxPriceContainer) maxPriceContainer.style.display = 'none';
-    if (maxPriceValEl) maxPriceValEl.value = '1000';
+    if (maxPriceValEl) {
+        maxPriceValEl.value = '1000';
+        sizeMaxPriceInput(maxPriceValEl);
+    }
 
     const advToggleEl = $('#advancedSettingsToggle');
     const advContainer = $('#advancedSettingsContainer');
@@ -1975,6 +2008,7 @@ function restoreOptSettings() {
             if (!isNaN(val)) {
                 maxPriceValEl.value = val;
             }
+            sizeMaxPriceInput(maxPriceValEl);
         }
 
         const advToggleEl = $('#advancedSettingsToggle');
@@ -2225,7 +2259,11 @@ function setupOptSettings() {
 
     const maxPriceValEl = $('#maxPriceValue');
     if (maxPriceValEl) {
-        maxPriceValEl.addEventListener('input', saveOptSettings);
+        sizeMaxPriceInput(maxPriceValEl);
+        maxPriceValEl.addEventListener('input', () => {
+            sizeMaxPriceInput(maxPriceValEl);
+            saveOptSettings();
+        });
         maxPriceValEl.addEventListener('change', saveOptSettings);
     }
 

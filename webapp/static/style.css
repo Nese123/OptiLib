@@ -651,6 +651,15 @@ input[type="number"]:focus {
     align-items: center;
 }
 
+#advancedSettingsContainer {
+    margin-bottom: 2.5rem;
+}
+
+/* While the progress chart is shown, its own top margin spaces it from the settings. */
+#step-3:has(#historyCard:not([style*="display: none"])) #advancedSettingsContainer {
+    margin-bottom: 0;
+}
+
 .optimization-actions .opt-complete-inline {
     flex: 1;
     min-width: 0;

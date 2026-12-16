@@ -8,7 +8,7 @@
         content="NSGA-II Drug Library Optimization - Upload disease targets, build selectivity matrices, and optimize compound libraries interactively.">
     <title>OptiLib - Optimization Tool</title>
     <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/style.css?v=3.10">
+    <link rel="stylesheet" href="/static/style.css?v=3.11">
     <script defer src="/static/vendor/plotly-cartesian-2.35.0.min.js" charset="utf-8"></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -441,7 +441,7 @@
                         <div id="maxPriceInputContainer" style="display: none; margin-top: 10px;">
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <input type="number" id="maxPriceValue" value="1000" step="100" min="1"
-                                    placeholder="e.g. 1000" style="width: 140px;">
+                                    placeholder="e.g. 1000" style="width: 100px;">
                                 <span
                                     style="color: var(--text-secondary); font-size: 0.95rem; font-family: 'JetBrains Mono', monospace; font-weight: 500;">$</span>
                             </div>
