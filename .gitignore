@@ -13,8 +13,12 @@ database/
 *.sqlite3-shm
 *.sqlite3-wal
 
-# Vendor data feeds downloaded for the monthly MolPort sync
+# Vendor data feeds and catalogue exports downloaded from MolPort
 lmiis_*
+iis_smiles-*
+SMILES/
+full_db/
+All Stock Compounds/
 
 # Python cache files
 __pycache__/
