@@ -14,7 +14,7 @@ from pathlib import Path
 for key in ('OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS','NUMEXPR_NUM_THREADS'):
     os.environ[key] = '1'
 
-from .config import Policy, GiB
+from .config import Policy, GiB, LARGE_JOB_GIB
 from .runtime import Runtime
 
 logger = logging.getLogger('optilib.worker')
@@ -77,6 +77,37 @@ def unlinked_storage(pid, directory):
     return total
 
 
+def container_limits(root=Path('/sys/fs/cgroup')):
+    """The cgroup v2 memory (bytes) and CPU (cores) limits, None where unlimited."""
+    memory = cpus = None
+    try:
+        value = (root/'memory.max').read_text().strip()
+        memory = None if value == 'max' else int(value)
+    except (OSError,ValueError):
+        pass
+    try:
+        quota,period = (root/'cpu.max').read_text().split()
+        cpus = None if quota == 'max' else int(quota)/int(period)
+    except (OSError,ValueError):
+        pass
+    return memory,cpus
+
+
+def capacity_warnings(policy, memory, cpus):
+    """Explain where the container is too small for the configured job limits."""
+    warnings = []
+    # The supervisor itself and the model check need headroom beyond the job budget.
+    needed = (policy.worker_memory+1)*GiB
+    if memory is not None and memory < needed:
+        warnings.append(f'The computation container has {memory/GiB:.1f} GiB of memory but WORKER_MEMORY_GIB='
+                        f'{policy.worker_memory} needs {needed/GiB:.0f} GiB: raise COMPUTATION_MEM_LIMIT '
+                        'or lower WORKER_MEMORY_GIB, or jobs may be killed by the kernel.')
+    if cpus is not None and cpus < policy.max_jobs:
+        warnings.append(f'The computation container has {cpus:g} CPUs for MAX_CONCURRENT_JOBS={policy.max_jobs}: '
+                        'concurrent jobs will slow each other down. Raise COMPUTATION_CPUS.')
+    return warnings
+
+
 class Supervisor:
     def __init__(self, runtime):
         self.runtime = runtime
@@ -103,8 +134,8 @@ class Supervisor:
         for job in pending:
             job_id = job['id']
             if job['status'] == 'reserved' and job_id not in self.children:
-                held = sum(getattr(process,'optilib_memory',4) for process in self.children.values() if process.is_alive())
-                if held + job['memory'] > 4:
+                held = sum(getattr(process,'optilib_memory',LARGE_JOB_GIB) for process in self.children.values() if process.is_alive())
+                if held + job['memory'] > self.runtime.policy.worker_memory:
                     continue
                 # Upload requests reserve capacity before writing their body. The
                 # ready marker prevents a worker seeing an incomplete request.
@@ -165,6 +196,8 @@ class Supervisor:
 def main():
     logging.basicConfig(level=getattr(logging,os.environ.get('LOG_LEVEL','INFO').upper(),logging.INFO))
     runtime = Runtime(Policy())
+    for warning in capacity_warnings(runtime.policy,*container_limits()):
+        logger.warning(warning)
     # One supervisor per runtime; a second instance must fail, not steal jobs.
     import fcntl
     lock = open(runtime.root/'worker.lock','w')

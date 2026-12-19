@@ -28,6 +28,7 @@ class PublicTests(unittest.TestCase):
         self.policy=Policy(self.tmp.name)
         self.policy.free_bytes=1
         self.policy.starts=100
+        self.policy.max_jobs=2;self.policy.worker_memory=4
         self.app=create_app(self.policy)
         self.app.config.update(TESTING=True,WTF_CSRF_ENABLED=False)
         self.app.extensions['public_limiter'].enabled=False
@@ -355,12 +356,49 @@ class PublicTests(unittest.TestCase):
         # Use the actual current epoch for additional sessions.
         with self.runtime.connect() as db:epoch=db.execute("SELECT value FROM meta WHERE key='epoch'").fetchone()[0]
         other=self.runtime.session(None,epoch)['sid']
+        third=self.runtime.session(None,epoch)['sid']
         a=self.runtime.admit(self.sid,'ip1','selection',{},reserve=1)
-        with self.assertRaises(Rejected) as error:self.runtime.admit(other,'ip1','selection',{},reserve=1)
+        # A large job from the same address is refused per address, not as "busy".
+        with self.assertRaises(Rejected) as error:self.runtime.admit(other,'ip1','optimization',{},cells=100000000,reserve=1)
+        self.assertEqual(error.exception.status,429)
+        with self.assertRaises(Rejected) as error:self.runtime.admit(other,'ip1','affinity',{},reserve=1)
         self.assertEqual(error.exception.status,429)
         with self.assertRaises(Rejected):self.runtime.admit(other,'ip2','optimization',{},cells=100000000,reserve=1)
-        b=self.runtime.admit(other,'ip2','selection',{},reserve=1)
+        # Small jobs from a shared address run side by side.
+        b=self.runtime.admit(other,'ip1','optimization',{},reserve=1)
         self.assertNotEqual(a,b)
+        with self.assertRaises(Rejected) as error:self.runtime.admit(third,'ip2','selection',{},reserve=1)
+        self.assertNotEqual(error.exception.status,429)
+
+    def test_admission_follows_configured_job_limits(self):
+        with self.runtime.connect() as db:epoch=db.execute("SELECT value FROM meta WHERE key='epoch'").fetchone()[0]
+        sessions=[self.sid]+[self.runtime.session(None,epoch)['sid'] for _ in range(5)]
+        self.policy.max_jobs=3;self.policy.worker_memory=10
+        # A large job (4 GiB) runs beside small ones (2 GiB each) when the budget allows.
+        self.runtime.admit(sessions[0],'ip0','optimization',{},cells=100000000,reserve=1)
+        for i in (1,2):self.runtime.admit(sessions[i],f'ip{i}','optimization',{},reserve=1)
+        # The job count is full even though 2 GiB are free.
+        with self.assertRaises(Rejected) as error:self.runtime.admit(sessions[3],'ip3','selection',{},reserve=1)
+        self.assertIn('busy',str(error.exception))
+        self.policy.max_jobs=6
+        self.runtime.admit(sessions[3],'ip3','selection',{},reserve=1)
+        # Memory is full (10 GiB) even though job slots are free.
+        with self.assertRaises(Rejected) as error:self.runtime.admit(sessions[4],'ip4','selection',{},reserve=1)
+        self.assertIn('busy',str(error.exception))
+
+    def test_policy_rejects_worker_memory_below_one_large_job(self):
+        with patch.dict(os.environ,{'WORKER_MEMORY_GIB':'3'}):
+            with self.assertRaises(ValueError):Policy(self.tmp.name)
+        with patch.dict(os.environ,{'MAX_CONCURRENT_JOBS':'5','WORKER_MEMORY_GIB':'10'}):
+            policy=Policy(self.tmp.name)
+        self.assertEqual((policy.max_jobs,policy.worker_memory),(5,10))
+
+    def test_active_large_job_blocks_its_address(self):
+        with self.runtime.connect() as db:epoch=db.execute("SELECT value FROM meta WHERE key='epoch'").fetchone()[0]
+        other=self.runtime.session(None,epoch)['sid']
+        self.runtime.admit(self.sid,'ip1','optimization',{},cells=100000000,reserve=1)
+        with self.assertRaises(Rejected) as error:self.runtime.admit(other,'ip1','selection',{},reserve=1)
+        self.assertEqual(error.exception.status,429)
 
     def test_cleanup_preserves_unowned_directories(self):
         unrelated=Path(self.tmp.name)/'sessions'/'notes';unrelated.mkdir();(unrelated/'keep').write_text('keep')
@@ -485,6 +523,45 @@ class SupervisorTests(unittest.TestCase):
         client.get('/api/dataset-info')
         with client.session_transaction() as session:
             self.assertNotEqual(session['sid'],self.sid)
+
+    def test_worker_starts_jobs_within_the_configured_memory_budget(self):
+        from unittest.mock import Mock
+        with self.runtime.connect() as db:epoch=db.execute("SELECT value FROM meta WHERE key='epoch'").fetchone()[0]
+        self.policy.max_jobs=3;self.policy.worker_memory=6
+        sessions=[self.sid]+[self.runtime.session(None,epoch)['sid'] for _ in range(2)]
+        jobs=[self.runtime.admit(sid,f'ip{i}','selection',{},reserve=1) for i,sid in enumerate(sessions)]
+        for sid,job in zip(sessions,jobs):(self.runtime.directory(sid,job)/'.ready').touch()
+        # A worker with a smaller budget than admission holds the excess job queued.
+        self.policy.worker_memory=4
+        supervisor=Supervisor(self.runtime)
+        supervisor.context=Mock()
+        supervisor.context.Process.return_value.is_alive.return_value=True
+        with patch('webapp.public.worker.resident_bytes',return_value=0):
+            supervisor.tick()
+        self.assertEqual(supervisor.context.Process.call_count,2)
+        self.assertEqual(sorted(self.runtime.job(job)['status'] for job in jobs),['reserved','running','running'])
+        self.policy.worker_memory=6
+        with patch('webapp.public.worker.resident_bytes',return_value=0):
+            supervisor.tick()
+        self.assertEqual([self.runtime.job(job)['status'] for job in jobs],['running']*3)
+        supervisor.children.clear()
+
+    def test_capacity_warnings_compare_container_limits_with_job_limits(self):
+        from webapp.public.config import GiB
+        from webapp.public.worker import capacity_warnings, container_limits
+        self.assertEqual(capacity_warnings(self.policy,5*GiB,3.0),[])
+        self.assertEqual(capacity_warnings(self.policy,None,None),[])
+        self.policy.max_jobs=5;self.policy.worker_memory=10
+        warnings=capacity_warnings(self.policy,5*GiB,3.0)
+        self.assertEqual(len(warnings),2)
+        self.assertIn('COMPUTATION_MEM_LIMIT',warnings[0]);self.assertIn('COMPUTATION_CPUS',warnings[1])
+        self.assertEqual(capacity_warnings(self.policy,11*GiB,6.0),[])
+        cgroup=Path(self.tmp.name)/'cgroup';cgroup.mkdir()
+        (cgroup/'memory.max').write_text(f'{11*GiB}\n');(cgroup/'cpu.max').write_text('600000 100000\n')
+        self.assertEqual(container_limits(cgroup),(11*GiB,6.0))
+        (cgroup/'memory.max').write_text('max\n');(cgroup/'cpu.max').write_text('max 100000\n')
+        self.assertEqual(container_limits(cgroup),(None,None))
+        self.assertEqual(container_limits(Path(self.tmp.name)/'missing'),(None,None))
 
     def test_job_stopped_while_queued_reports_cancellation(self):
         job=self.runtime.admit(self.sid,'ip','selection',{},reserve=1)

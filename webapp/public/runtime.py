@@ -10,7 +10,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from .config import GiB
+from .config import GiB, LARGE_JOB_GIB, SMALL_JOB_GIB
 
 ACTIVE = ('reserved', 'running', 'stopping')
 # Prebuilt example result shipped with the code, so a new server has one
@@ -349,7 +349,8 @@ class Runtime:
         return total
 
     def admit(self, sid, ip, kind, payload, *, cells=0, reserve=None):
-        memory = 4 if cells > self.policy.small_cells or kind in ('chembl', 'affinity') else 2
+        large = cells > self.policy.small_cells or kind in ('chembl', 'affinity')
+        memory = LARGE_JOB_GIB if large else SMALL_JOB_GIB
         reserve = reserve if reserve is not None else (4 * GiB if kind in ('chembl','affinity','export') else GiB)
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -368,9 +369,12 @@ class Runtime:
                     return existing['id']
             if any(row['sid'] == sid for row in active):
                 raise Rejected('A computation is already running in this session', 409)
-            if any(row['ip'] == ip for row in active):
+            # People sharing one address (an office or campus network) may run
+            # small jobs side by side; large jobs stay limited to one per address.
+            if any(row['ip'] == ip and max(memory, row['memory']) >= LARGE_JOB_GIB for row in active):
                 raise Rejected('A computation is already running for this network address', 429)
-            if len(active) >= 2 or sum(row['memory'] for row in active) + memory > 4:
+            if (len(active) >= self.policy.max_jobs
+                    or sum(row['memory'] for row in active) + memory > self.policy.worker_memory):
                 raise Rejected('The server is busy. Please try again shortly.')
             # Export, selection and upload polling do not consume optimization starts.
             if kind in ('optimization', 'chembl', 'affinity'):

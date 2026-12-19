@@ -5,6 +5,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MiB = 1024 ** 2
 GiB = 1024 ** 3
+# Memory allowance of one job, in GiB. The worker stops a job that exceeds it.
+SMALL_JOB_GIB = 2
+LARGE_JOB_GIB = 4
 
 # Docker injects configuration; local WSGI and supervisor commands also read .env.
 from dotenv import load_dotenv
@@ -44,6 +47,12 @@ class Policy:
         self.files = positive('MAX_SESSION_FILES', 100)
         self.starts = positive('MAX_COMPUTATION_STARTS_PER_HOUR', 100)
         self.small_cells = positive('SMALL_JOB_MATRIX_CELLS', 10000000)
+        # Concurrent computation: at most max_jobs at once, whose allowances
+        # together fit in worker_memory. Size the computation container to match.
+        self.max_jobs = positive('MAX_CONCURRENT_JOBS', 2)
+        self.worker_memory = positive('WORKER_MEMORY_GIB', 4)
+        if self.worker_memory < LARGE_JOB_GIB:
+            raise ValueError(f'WORKER_MEMORY_GIB must be at least {LARGE_JOB_GIB}, the allowance of one large job')
 
     def dimensions(self, rows, cols):
         if rows > self.compounds or cols > self.targets or rows * cols > self.cells:

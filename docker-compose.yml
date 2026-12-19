@@ -40,8 +40,9 @@ services:
   computation:
     <<: *app
     command: ["python", "-m", "webapp.public.worker"]
-    mem_limit: 5g
-    cpus: "3.0"
+    # Keep about 1 GiB above WORKER_MEMORY_GIB and a CPU per concurrent job.
+    mem_limit: ${COMPUTATION_MEM_LIMIT:-5g}
+    cpus: "${COMPUTATION_CPUS:-3.0}"
     pids_limit: 128
     healthcheck:
       test: ["CMD", "python", "-m", "webapp.public.check_worker"]

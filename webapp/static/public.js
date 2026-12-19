@@ -16,7 +16,19 @@
             await sleep(1000);
         }
     }
-    window.fetch = async (url, options = {}) => {
+    // Each upload or file edit is a worker job that derives a new upload snapshot
+    // from the session's current one, and the server admits one job per session.
+    // Queue them so e.g. example targets and example prices can be loaded back to
+    // back: the next request is sent only after the previous job has finished.
+    const isUploadEdit = url => /\/api\/(upload-|remove-|clear-)/.test(String(url));
+    let uploadQueue = Promise.resolve();
+    window.fetch = (url, options = {}) => {
+        if (!isUploadEdit(url)) return request(url, options);
+        const queued = uploadQueue.then(() => request(url, options));
+        uploadQueue = queued.catch(() => {});
+        return queued;
+    };
+    async function request(url, options) {
         const isSelection = String(url) === '/api/select-solution';
         if (isSelection) pendingSelections++;
         try {
@@ -55,7 +67,7 @@
         } finally {
             if (isSelection) pendingSelections--;
         }
-    };
+    }
 
     // Async downloads remain links for accessibility, with work shown on click.
     document.addEventListener('click', async event => {

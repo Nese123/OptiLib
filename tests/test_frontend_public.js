@@ -149,6 +149,34 @@ test('uploads wait for their worker result and propagate job errors', async () =
     assert.equal((await errorResponse.json()).error, 'Invalid price data');
 });
 
+test('uploads in one session are queued until the previous upload job finishes', async () => {
+    const order = [];
+    let finishTargets;
+    const targetsDone = new Promise(resolve => { finishTargets = resolve; });
+    const app = setup(async url => {
+        order.push(url);
+        if (url === '/api/upload-targets') return Response.json({status_url: '/api/jobs/targets'}, {status: 202});
+        if (url === '/api/upload-prices') return Response.json({status_url: '/api/jobs/prices'}, {status: 202});
+        if (url === '/api/upload-affinity') return Response.json({error: 'Invalid affinity data'}, {status: 400});
+        if (url === '/api/jobs/targets') {
+            await targetsDone;
+            return Response.json({status: 'complete', result: {total: 40}});
+        }
+        return Response.json({status: 'complete', result: {num_prices: 5}});
+    });
+    const targets = app.context.window.fetch('/api/upload-targets', {method: 'POST'});
+    const affinity = app.context.window.fetch('/api/upload-affinity', {method: 'POST'});
+    const prices = app.context.window.fetch('/api/upload-prices', {method: 'POST'});
+    await settleBackground();
+    assert.deepEqual(order, ['/api/upload-targets', '/api/jobs/targets']);
+    finishTargets();
+    assert.equal((await (await targets).json()).total, 40);
+    assert.equal((await affinity).status, 400);
+    assert.equal((await (await prices).json()).num_prices, 5);
+    assert.deepEqual(order, ['/api/upload-targets', '/api/jobs/targets', '/api/upload-affinity',
+        '/api/upload-prices', '/api/jobs/prices']);
+});
+
 test('paged and local heatmaps share labels, layout, color scale and responsive sizing', async () => {
     const data = dataset();
     const unexpectedFetch = async url => assert.fail(`Unexpected request: ${url}`);

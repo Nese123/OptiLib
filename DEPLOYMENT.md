@@ -251,6 +251,61 @@ Monitor `/health`, Docker logs, and host disk/memory usage. Docker restarts exit
 services, but an unhealthy status alone does not trigger a restart. Test your
 expected job sizes on the server before opening it to public use.
 
+## Allowing more concurrent jobs
+
+By default the server runs two small jobs or one large job at a time, which suits
+the 4 CPU / 8 GB minimum. A job is large when its matrix has more than
+`SMALL_JOB_MATRIX_CELLS` cells (10 million by default), and matrix builds are
+always large. Each job is single-threaded and may use at most 2 GiB (small) or
+4 GiB (large) of memory before it is stopped. Uploads, selections and exports are
+small jobs and use these slots too.
+
+On a larger server, raise these settings in `.env`:
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `MAX_CONCURRENT_JOBS` | Jobs running at once, across all users | `2` |
+| `WORKER_MEMORY_GIB` | Memory shared by running jobs, in GiB (at least 4) | `4` |
+| `COMPUTATION_MEM_LIMIT` | Memory limit of the computation container | `5g` |
+| `COMPUTATION_CPUS` | CPU limit of the computation container | `3.0` |
+
+Size them together:
+
+- `WORKER_MEMORY_GIB` should be `2 × MAX_CONCURRENT_JOBS` so that every slot can
+  hold a small job.
+- `COMPUTATION_MEM_LIMIT` should be about 1 GiB above `WORKER_MEMORY_GIB`, for the
+  supervisor.
+- `COMPUTATION_CPUS` should be at least `MAX_CONCURRENT_JOBS`. Extra jobs beyond
+  the CPU count do not finish sooner; they slow every running job down.
+- Leave the host about 3 GB for the web container, Nginx and the operating
+  system's file cache of the databases.
+
+For example, on an 8 CPU / 16 GB server:
+
+```dotenv
+MAX_CONCURRENT_JOBS=5
+WORKER_MEMORY_GIB=10
+COMPUTATION_MEM_LIMIT=11g
+COMPUTATION_CPUS=6.0
+```
+
+Each running job also reserves 1 GiB of runtime storage (4 GiB for exports and
+matrix builds). Make sure `MAX_RUNTIME_STORAGE_BYTES` and the disk have room for
+them in addition to stored results.
+
+Apply the change by recreating both services, because both read these settings:
+
+```bash
+sudo docker compose up -d computation optilib
+sudo docker compose logs computation | grep -i "computation container"
+```
+
+The second command prints a warning if the container limits are too small for the
+configured jobs. No output means the sizes are consistent.
+
+Users on the same network address, such as one office, can run small jobs side by
+side but only one large job at a time.
+
 ## Updating the application
 
 Sessions, uploads and finished results survive restarts, so private results
