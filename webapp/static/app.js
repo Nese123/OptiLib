@@ -438,8 +438,13 @@ function setupResultsLink() {
         });
     }
     const notice = $('#expiredLinkNotice');
-    if (notice && new URLSearchParams(window.location.search).get('link') === 'expired') {
+    const params = new URLSearchParams(window.location.search);
+    if (notice && params.get('link') === 'expired') {
         notice.style.display = 'block';
+        // Report the expired link once: reloading the new session must not repeat it.
+        params.delete('link');
+        const query = params.toString();
+        history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
     }
 }
 

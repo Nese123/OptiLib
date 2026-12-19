@@ -188,11 +188,14 @@ def create_app(policy=None):
         minutes,secs=divmod(rest,60)
         return f'{hours}:{minutes:02d}:{secs:02d}' if hours else f'{minutes}:{secs:02d}'
 
-    def job_summary(sid):
+    def job_summary(linked):
         """Human-readable status of the newest computation in a session."""
+        # As in /api/status, an optimization discarded with Reset no longer
+        # counts: the session then shows its selectivity matrix again.
         with runtime.connect() as db:
-            row=db.execute("SELECT id FROM jobs WHERE sid=? AND kind IN ('chembl','affinity','optimization') "
-                           "ORDER BY created DESC LIMIT 1",(sid,)).fetchone()
+            row=db.execute("SELECT id FROM jobs WHERE sid=? AND (kind IN ('chembl','affinity') "
+                           "OR (kind='optimization' AND created>=?)) ORDER BY created DESC LIMIT 1",
+                           (linked['sid'],linked['state'].get('opt_reset_at',0))).fetchone()
         if row is None:
             return 'idle','No computation started yet','Open the session to upload data and build a selectivity matrix.'
         job=runtime.job(row['id'])
@@ -235,7 +238,7 @@ def create_app(policy=None):
             return link_page('expired','This Results Link Has Expired',
                              f'Sessions are deleted {retention_days} days after their last visit, or earlier when the server needs space. Start a new optimization instead.',
                              code=404)
-        status,title,detail=job_summary(linked['sid'])
+        status,title,detail=job_summary(linked)
         return link_page(status,title,detail,action=request.path,button='Open This Session')
 
     @app.post('/r/<token>')

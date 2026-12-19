@@ -386,10 +386,16 @@ class Runtime:
             reservations = sum(row['reserved_bytes'] for row in active)
             if self.usage() + reservations + reserve > self.policy.total_bytes or shutil.disk_usage(self.root).free - reservations - reserve < self.policy.free_bytes:
                 raise Rejected('Insufficient temporary storage. Please try again later.')
+            state = json.loads(session['state'])
             if kind in ('optimization','chembl','affinity'):
                 db.execute('INSERT INTO starts VALUES (?,?)',(ip,time.time()))
+                if state.pop('example', None):
+                    # A computation the visitor starts turns a copied example into
+                    # their own session, kept as long as its results link promises.
+                    # The revision is unchanged: no artifact is replaced.
+                    db.execute('UPDATE sessions SET state=? WHERE sid=?', (json.dumps(state, allow_nan=False), sid))
             job = str(uuid.uuid4())
-            spec = {'payload': payload, 'snapshot': json.loads(session['state'])}
+            spec = {'payload': payload, 'snapshot': state}
             db.execute('INSERT INTO jobs(id,sid,ip,kind,revision,status,created,memory,reserved_bytes,spec) VALUES (?,?,?,?,?,?,?,?,?,?)',
                        (job, sid, ip, kind, session['revision'], 'reserved', time.time(), memory, reserve, json.dumps(spec, allow_nan=False)))
         path = self.directory(sid, job)
@@ -431,7 +437,13 @@ class Runtime:
 
     def fail(self, job, message='Computation failed. Please try again.', status='error'):
         with self.connect() as db:
-            db.execute('UPDATE jobs SET status=?,error=?,reserved_bytes=0 WHERE id=? AND status != ?', (status, message, job, 'complete'))
+            if db.execute('UPDATE jobs SET status=?,error=?,reserved_bytes=0 WHERE id=? AND status != ?',
+                          (status, message, job, 'complete')).rowcount:
+                # As in complete(): retention counts from the end of the job, so a
+                # results link followed after a long run still shows its outcome
+                # instead of reporting the session as expired.
+                db.execute('UPDATE sessions SET touched=max(touched,?) WHERE sid=(SELECT sid FROM jobs WHERE id=?)',
+                           (time.time(), job))
 
     def stop(self, sid):
         with self.connect() as db:

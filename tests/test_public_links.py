@@ -152,6 +152,59 @@ class ResultsLinkTests(unittest.TestCase):
         self.assertEqual(status['status'], 'complete')
         self.assertAlmostEqual(status['elapsed_seconds'], 125, delta=5)
 
+    def finish(self, job, changes=None):
+        with self.runtime.connect() as db:
+            db.execute("UPDATE jobs SET status='running',started=? WHERE id=?", (time.time(), job))
+        self.assertTrue(self.runtime.complete(job, changes or {}, {'status': 'complete'}))
+
+    def test_link_outlives_a_long_job_that_fails(self):
+        # The visitor started a run and closed the tab; the run outlasted the
+        # retention period before it was stopped (timeout, restart, Stop).
+        self.give_data()
+        job = self.runtime.admit(self.sid, 'ip', 'optimization', {'max_gen': 10}, reserve=1)
+        with self.runtime.connect() as db:
+            db.execute("UPDATE jobs SET status='running',started=? WHERE id=?", (time.time(), job))
+        self.give_data(touched=time.time() - self.policy.result_ttl - 10)
+        self.assertIn('Optimization: Running', self.app.test_client().get(self.path).text)
+        self.runtime.fail(job, 'Optimization timed out.')
+        status = self.app.test_client().get(self.path)
+        self.assertEqual(status.status_code, 200)
+        self.assertIn('Optimization: Stopped', status.text)
+        self.assertIn('Optimization timed out.', status.text)
+
+    def test_optimization_started_from_the_example_is_retained(self):
+        with self.runtime.connect() as db:
+            db.execute('UPDATE sessions SET state=? WHERE sid=?',
+                       (json.dumps({'dataset': 'fixture/dataset', 'dataset_info': {'ready': True}, 'example': True}), self.sid))
+            row = db.execute('SELECT * FROM sessions WHERE sid=?', (self.sid,)).fetchone()
+        self.assertEqual(self.runtime.ttl(row), self.policy.ttl)
+        job = self.runtime.admit(self.sid, 'ip', 'optimization', {'max_gen': 10}, reserve=1)
+        self.assertNotIn('example', self.runtime.state(self.sid))
+        self.assertNotIn('example', self.runtime.job(job)['spec']['snapshot'])
+        with self.runtime.connect() as db:
+            row = db.execute('SELECT * FROM sessions WHERE sid=?', (self.sid,)).fetchone()
+        self.assertEqual(self.runtime.ttl(row), self.policy.result_ttl)
+        # Claiming the copy does not invalidate the job that is now running.
+        self.finish(job, {'solutions': f'{job}/solutions'})
+        # Finished hours later, the result is still reachable through the link.
+        with self.runtime.connect() as db:
+            db.execute('UPDATE sessions SET touched=? WHERE sid=?', (time.time() - self.policy.ttl - 10, self.sid))
+        self.assertIn('Optimization: Finished', self.app.test_client().get(self.path).text)
+
+    def test_status_page_ignores_a_reset_optimization(self):
+        self.give_data()
+        self.finish(self.runtime.admit(self.sid, 'ip', 'chembl', {}, reserve=1),
+                    {'dataset_info': {'ready': True, 'num_drugs': 3, 'num_targets': 2}})
+        time.sleep(0.01)
+        self.finish(self.runtime.admit(self.sid, 'ip', 'optimization', {'max_gen': 10}, reserve=1))
+        self.assertIn('Optimization: Finished', self.app.test_client().get(self.path).text)
+        csrf = re.search(r'name="csrf-token" content="([^"]+)"', self.client.get('/optimize').text).group(1)
+        self.assertEqual(self.client.post('/api/reset-opt', headers={'X-CSRFToken': csrf}).status_code, 200)
+        self.assertEqual(self.client.get('/api/status').json['status'], 'idle')
+        status = self.app.test_client().get(self.path).text
+        self.assertNotIn('Optimization: Finished', status)
+        self.assertIn('Selectivity Matrix: Ready', status)
+
     def test_sessions_with_data_are_retained_beyond_idle_ttl(self):
         self.give_data(touched=time.time() - self.policy.ttl - 10)
         self.runtime.cleanup()

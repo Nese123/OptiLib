@@ -102,8 +102,22 @@ test('compound identifiers link to ChEMBL and PubChem without HTML injection', (
     assert.equal(context.compoundCell('Aspirin', null).textContent, 'Aspirin');
 });
 
-test('expired results links show a notice', () => {
-    const {context, $} = setup({window: {location: {search: '?link=expired'}}});
+test('expired results links show a notice once', () => {
+    const urls = [];
+    const {context, $} = setup({
+        window: {location: {pathname: '/optimize', search: '?link=expired&view=results'}},
+        history: {replaceState: (state, title, url) => urls.push(url)},
+    });
     context.setupResultsLink();
     assert.equal($('#expiredLinkNotice').style.display, 'block');
+    // The parameter is dropped so a reload of the new session does not repeat the notice.
+    assert.deepEqual(urls, ['/optimize?view=results']);
+});
+
+test('no notice and no URL change without an expired link', () => {
+    const urls = [];
+    const {context, $} = setup({history: {replaceState: (state, title, url) => urls.push(url)}});
+    context.setupResultsLink();
+    assert.notEqual($('#expiredLinkNotice').style.display, 'block');
+    assert.deepEqual(urls, []);
 });
